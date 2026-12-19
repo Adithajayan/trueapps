@@ -18,6 +18,7 @@ urlpatterns = [
     path('service/view/<int:id>/', views.view_service, name='view_service'),
     path('service/edit/<int:id>/', views.edit_service, name='edit_service'),
     path('service/delete/<int:id>/', views.delete_service, name='delete_service'),
+    path('customer-search/', views.customer_search, name='job_customer_search'),
 
     path('complete/<int:id>/', views.mark_completed, name='mark_completed'),
     path('', views.job_dashboard, name='job_dashboard'),

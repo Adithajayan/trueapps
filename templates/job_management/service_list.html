@@ -1,190 +1,831 @@
 {% extends "base.html" %}
 {% block content %}
 
-<div class="container-fluid mt-4">
+<div class="container-fluid py-3 px-md-4 service-list-page">
 
-<!-- ================= TITLE ================= -->
-<a href="{% url 'job_dashboard' %}"
-class="btn btn-outline-secondary btn-sm rounded-pill px-3">
-← Back
-</a>
-<h3 class="fw-bold mb-3">🛠 Service Calls</h3>
+    <!-- ================= HEADER ================= -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+        <div>
+            <a href="{% url 'job_dashboard' %}" class="btn btn-back mb-2">
+                <i class="fa fa-arrow-left me-1"></i> Back
+            </a>
+            <h3 class="fw-bold mb-0 page-title">
+                <span class="title-icon me-2"><i class="fa fa-screwdriver-wrench"></i></span>
+                Service Calls
+            </h3>
+            <p class="text-muted small mb-0 mt-1">Track completions, upcoming 6-month services, and due warnings</p>
+        </div>
 
-
-<!-- ================= FILTER BAR ================= -->
-<form method="GET" class="card shadow-sm border-0 p-3 mb-4">
-
-<div class="row g-3 align-items-end">
-
-    <!-- SEARCH -->
-    <div class="col-12 col-md-6 col-lg-4">
-        <label class="form-label">Search</label>
-        <input type="text"
-               name="q"
-               value="{{ search }}"
-               placeholder="Customer / Place..."
-               class="form-control">
+        <a href="{% url 'add_service' %}" class="btn btn-add-service">
+            <i class="fa fa-plus me-2"></i> Add Service Call
+        </a>
     </div>
 
-    <!-- MONTH -->
-    <div class="col-12 col-md-6 col-lg-3">
-        <label class="form-label">Month</label>
+    <!-- ================= SUMMARY STAT CARDS ================= -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-xl-3">
+            <a href="{% url 'service_list' %}" class="stat-card stat-total {% if not alert_filter and not status %}active-stat{% endif %}">
+                <div class="stat-icon"><i class="fa fa-list-check"></i></div>
+                <div>
+                    <div class="stat-number">{{ total_count }}</div>
+                    <div class="stat-label">Total Services</div>
+                </div>
+            </a>
+        </div>
 
-        <select name="month" class="form-select">
-            <option value="">All Months</option>
+        <div class="col-6 col-xl-3">
+            <a href="{% url 'service_list' %}?alert=overdue" class="stat-card stat-overdue {% if alert_filter == 'overdue' %}active-stat{% endif %}">
+                <div class="stat-icon"><i class="fa fa-triangle-exclamation"></i></div>
+                <div>
+                    <div class="stat-number">{{ overdue_count }}</div>
+                    <div class="stat-label">Overdue</div>
+                </div>
+            </a>
+        </div>
 
-            <option value="1" {% if month == "1" %}selected{% endif %}>January</option>
-            <option value="2" {% if month == "2" %}selected{% endif %}>February</option>
-            <option value="3" {% if month == "3" %}selected{% endif %}>March</option>
-            <option value="4" {% if month == "4" %}selected{% endif %}>April</option>
-            <option value="5" {% if month == "5" %}selected{% endif %}>May</option>
-            <option value="6" {% if month == "6" %}selected{% endif %}>June</option>
-            <option value="7" {% if month == "7" %}selected{% endif %}>July</option>
-            <option value="8" {% if month == "8" %}selected{% endif %}>August</option>
-            <option value="9" {% if month == "9" %}selected{% endif %}>September</option>
-            <option value="10" {% if month == "10" %}selected{% endif %}>October</option>
-            <option value="11" {% if month == "11" %}selected{% endif %}>November</option>
-            <option value="12" {% if month == "12" %}selected{% endif %}>December</option>
-        </select>
+        <div class="col-6 col-xl-3">
+            <a href="{% url 'service_list' %}?alert=due_soon" class="stat-card stat-soon {% if alert_filter == 'due_soon' %}active-stat{% endif %}">
+                <div class="stat-icon"><i class="fa fa-clock"></i></div>
+                <div>
+                    <div class="stat-number">{{ due_soon_count }}</div>
+                    <div class="stat-label">Due Within 7 Days</div>
+                </div>
+            </a>
+        </div>
+
+        <div class="col-6 col-xl-3">
+            <a href="{% url 'service_list' %}?status=COMPLETED" class="stat-card stat-done {% if status == 'COMPLETED' %}active-stat{% endif %}">
+                <div class="stat-icon"><i class="fa fa-circle-check"></i></div>
+                <div>
+                    <div class="stat-number">{{ completed_count }}</div>
+                    <div class="stat-label">Completed</div>
+                </div>
+            </a>
+        </div>
     </div>
 
-    <!-- STATUS -->
-    <div class="col-12 col-md-6 col-lg-3">
-        <label class="form-label">Status</label>
+    <!-- ================= URGENT WARNING BANNER ================= -->
+    {% if urgent_services %}
+    <div class="warning-strip mb-4">
+        <div class="d-flex align-items-start gap-3 flex-wrap justify-content-between">
+            <div class="d-flex align-items-center gap-2">
+                <span class="warning-pulse-icon">
+                    <i class="fa fa-bell"></i>
+                </span>
+                <div>
+                    <div class="warning-title">Service Warnings</div>
+                    <div class="warning-sub">
+                        {% if overdue_count > 0 %}
+                            <strong>{{ overdue_count }}</strong> overdue
+                        {% endif %}
+                        {% if overdue_count > 0 and due_soon_count > 0 %} &bull; {% endif %}
+                        {% if due_soon_count > 0 %}
+                            <strong>{{ due_soon_count }}</strong> due within 7 days
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
 
-        <select name="status" class="form-select">
-            <option value="">All Status</option>
-            <option value="PENDING" {% if status == "PENDING" %}selected{% endif %}>Pending</option>
-            <option value="COMPLETED" {% if status == "COMPLETED" %}selected{% endif %}>Completed</option>
-        </select>
+            <div class="d-flex flex-wrap gap-2">
+                {% for u in urgent_services %}
+                <a href="{% url 'view_service' u.id %}" class="urgent-chip chip-{{ u.alert.level }}">
+                    <i class="fa {{ u.alert.icon }}"></i>
+                    <span class="chip-name">{{ u.name }}</span>
+                    <span class="chip-divider">&middot;</span>
+                    <span class="chip-label">{{ u.alert.label }}</span>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
     </div>
+    {% endif %}
 
-    <!-- BUTTON -->
-    <div class="col-12 col-md-6 col-lg-2">
-        <button class="btn btn-success w-100">
-            🔎 Filter
-        </button>
+    <!-- ================= FILTER BAR ================= -->
+    <form method="GET" class="card filter-card border-0 shadow-sm mb-4">
+        <div class="card-body p-3">
+            <div class="row g-2 align-items-end">
+
+                <!-- SEARCH -->
+                <div class="col-12 col-md-5 col-lg-4">
+                    <label class="form-label filter-label">Search</label>
+                    <div class="search-input-wrap">
+                        <i class="fa fa-magnifying-glass search-icon"></i>
+                        <input
+                            type="text"
+                            name="q"
+                            value="{{ search|default:'' }}"
+                            placeholder="Customer name or place..."
+                            class="form-control filter-input ps-5"
+                        >
+                    </div>
+                </div>
+
+                <!-- MONTH -->
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label filter-label">Month</label>
+                    <select name="month" class="form-select filter-input">
+                        <option value="">All Months</option>
+                        <option value="1" {% if month == "1" %}selected{% endif %}>January</option>
+                        <option value="2" {% if month == "2" %}selected{% endif %}>February</option>
+                        <option value="3" {% if month == "3" %}selected{% endif %}>March</option>
+                        <option value="4" {% if month == "4" %}selected{% endif %}>April</option>
+                        <option value="5" {% if month == "5" %}selected{% endif %}>May</option>
+                        <option value="6" {% if month == "6" %}selected{% endif %}>June</option>
+                        <option value="7" {% if month == "7" %}selected{% endif %}>July</option>
+                        <option value="8" {% if month == "8" %}selected{% endif %}>August</option>
+                        <option value="9" {% if month == "9" %}selected{% endif %}>September</option>
+                        <option value="10" {% if month == "10" %}selected{% endif %}>October</option>
+                        <option value="11" {% if month == "11" %}selected{% endif %}>November</option>
+                        <option value="12" {% if month == "12" %}selected{% endif %}>December</option>
+                    </select>
+                </div>
+
+                <!-- STATUS -->
+                <div class="col-6 col-md-4 col-lg-2">
+                    <label class="form-label filter-label">Status</label>
+                    <select name="status" class="form-select filter-input">
+                        <option value="">All Status</option>
+                        <option value="PENDING" {% if status == "PENDING" %}selected{% endif %}>Pending</option>
+                        <option value="COMPLETED" {% if status == "COMPLETED" %}selected{% endif %}>Completed</option>
+                    </select>
+                </div>
+
+                <!-- ALERT FILTER -->
+                <div class="col-12 col-md-6 col-lg-2">
+                    <label class="form-label filter-label">Alert</label>
+                    <select name="alert" class="form-select filter-input">
+                        <option value="">All Alerts</option>
+                        <option value="overdue" {% if alert_filter == "overdue" %}selected{% endif %}>Overdue</option>
+                        <option value="due_soon" {% if alert_filter == "due_soon" %}selected{% endif %}>Due Soon (7 days)</option>
+                        <option value="upcoming" {% if alert_filter == "upcoming" %}selected{% endif %}>Upcoming (8+ days)</option>
+                    </select>
+                </div>
+
+                <!-- BUTTONS -->
+                <div class="col-12 col-md-6 col-lg-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-filter flex-grow-1">
+                        <i class="fa fa-filter me-1"></i> Filter
+                    </button>
+                    {% if has_filters %}
+                    <a href="{% url 'service_list' %}" class="btn btn-reset" title="Reset filters">
+                        <i class="fa fa-xmark"></i>
+                    </a>
+                    {% endif %}
+                </div>
+
+            </div>
+        </div>
+    </form>
+
+    <!-- ================= TABLE CARD ================= -->
+    <div class="card table-card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0 svc-table">
+                <thead>
+                    <tr>
+                        <th>Customer</th>
+                        <th>Place</th>
+                        <th>Completion Date</th>
+                        <th>Next Service</th>
+                        <th>Service Alert</th>
+                        <th>Status</th>
+                        <th class="text-center" style="width: 170px;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for job in services %}
+                    <tr class="svc-row {% if job.alert and job.alert.level == 'danger' %}row-danger{% elif job.alert and job.alert.level == 'today' %}row-today{% elif job.alert and job.alert.level == 'warning' %}row-warning{% endif %}">
+
+                        <!-- CUSTOMER -->
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="cust-avatar {% if job.alert and job.alert.level == 'danger' %}av-danger{% elif job.alert and job.alert.level == 'warning' or job.alert and job.alert.level == 'today' %}av-warning{% elif job.status == 'COMPLETED' %}av-done{% endif %}">
+                                    {{ job.name|slice:":1"|upper }}
+                                </div>
+                                <div>
+                                    <a href="{% url 'view_service' job.id %}" class="cust-name-link">
+                                        {{ job.name }}
+                                    </a>
+                                    {% if job.maintenance_details %}
+                                        <div class="cust-sub">{{ job.maintenance_details|truncatechars:35 }}</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </td>
+
+                        <!-- PLACE -->
+                        <td>
+                            <span class="place-text">
+                                <i class="fa fa-location-dot text-danger opacity-75 me-1"></i>
+                                {{ job.place }}
+                            </span>
+                        </td>
+
+                        <!-- COMPLETION DATE -->
+                        <td>
+                            <span class="date-text">{{ job.date|date:"d M Y" }}</span>
+                        </td>
+
+                        <!-- NEXT SERVICE DATE -->
+                        <td>
+                            {% if job.next_maintenance_date %}
+                                <span class="date-text fw-semibold {% if job.alert and job.alert.level == 'danger' %}text-danger{% elif job.alert and job.alert.level == 'today' %}text-warning-emphasis{% endif %}">
+                                    {{ job.next_maintenance_date|date:"d M Y" }}
+                                </span>
+                            {% else %}
+                                <span class="text-muted small">Not set</span>
+                            {% endif %}
+                        </td>
+
+                        <!-- SERVICE ALERT / COUNTDOWN -->
+                        <td>
+                            {% if job.alert %}
+                                <span class="svc-pill svc-pill-{{ job.alert.level }}">
+                                    <i class="fa {{ job.alert.icon }}"></i>
+                                    {{ job.alert.label }}
+                                </span>
+                            {% else %}
+                                <span class="svc-pill svc-pill-done">
+                                    <i class="fa fa-check-double"></i> Done
+                                </span>
+                            {% endif %}
+                        </td>
+
+                        <!-- STATUS -->
+                        <td>
+                            {% if job.status == "COMPLETED" %}
+                                <span class="status-badge badge-completed">Completed</span>
+                            {% else %}
+                                <span class="status-badge badge-pending">Pending</span>
+                            {% endif %}
+                        </td>
+
+                        <!-- ACTIONS -->
+                        <td class="text-center">
+                            <div class="svc-actions">
+                                <a href="{% url 'view_service' job.id %}" class="svc-act-btn act-view" title="View Details">
+                                    <i class="fa fa-eye"></i>
+                                </a>
+                                <a href="{% url 'toggle_status' job.id %}" class="svc-act-btn {% if job.status == 'COMPLETED' %}act-undo{% else %}act-done{% endif %}" title="{% if job.status == 'COMPLETED' %}Mark Pending{% else %}Mark Completed{% endif %}">
+                                    <i class="fa {% if job.status == 'COMPLETED' %}fa-rotate-left{% else %}fa-check{% endif %}"></i>
+                                </a>
+                                <a href="{% url 'edit_service' job.id %}" class="svc-act-btn act-edit" title="Edit">
+                                    <i class="fa fa-pen"></i>
+                                </a>
+                                <a href="{% url 'delete_service' job.id %}" class="svc-act-btn act-delete" title="Delete">
+                                    <i class="fa fa-trash"></i>
+                                </a>
+                            </div>
+                        </td>
+
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-5">
+                            <div class="empty-state">
+                                <div class="empty-icon mb-3">
+                                    <i class="fa fa-screwdriver-wrench"></i>
+                                </div>
+                                <h6 class="fw-bold text-dark mb-1">No service records found</h6>
+                                <p class="text-muted small mb-3">
+                                    {% if has_filters %}
+                                        Try clearing your search or filters.
+                                    {% else %}
+                                        Add your first service call to start tracking schedules & alerts.
+                                    {% endif %}
+                                </p>
+                                {% if has_filters %}
+                                    <a href="{% url 'service_list' %}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">Clear Filters</a>
+                                {% else %}
+                                    <a href="{% url 'add_service' %}" class="btn btn-add-service btn-sm">+ Add Service Call</a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
 
 </div>
-</form>
 
-
-<!-- ================= TABLE ================= -->
-<div class="card border-0 shadow-sm">
-
-<div class="table-responsive">
-
-<table class="table align-middle mb-0 service-table">
-
-<thead class="table-light">
-<tr>
-    <th>Date</th>
-    <th>Name</th>
-    <th>Place</th>
-    <th>Status</th>
-    <th width="220">Action</th>
-</tr>
-</thead>
-
-<tbody>
-
-{% for job in services %}
-<tr>
-
-<td>{{ job.date }}</td>
-
-<td class="fw-semibold">
-{{ job.name }}
-</td>
-
-<td>{{ job.place }}</td>
-
-<!-- STATUS -->
-<td>
-{% if job.status == "COMPLETED" %}
-<span class="badge bg-success">Completed</span>
-{% else %}
-<span class="badge bg-warning text-dark">Pending</span>
-{% endif %}
-</td>
-
-<!-- ACTION -->
-<td>
-
-<a href="{% url 'view_service' job.id %}"
-class="btn btn-sm btn-dark mb-1"
-title="View">
-👁
-</a>
-
-<a href="{% url 'toggle_status' job.id %}"
-class="btn btn-sm btn-success mb-1"
-title="Toggle Status">
-✔
-</a>
-
-<a href="{% url 'edit_service' job.id %}"
-class="btn btn-sm btn-primary mb-1"
-title="Edit">
-✏
-</a>
-
-<a href="{% url 'delete_service' job.id %}"
-class="btn btn-sm btn-danger mb-1"
-title="Delete">
-🗑
-</a>
-
-</td>
-
-</tr>
-
-{% empty %}
-<tr>
-<td colspan="5" class="text-center text-muted py-4">
-No service records found
-</td>
-</tr>
-{% endfor %}
-
-</tbody>
-</table>
-
-</div>
-</div>
-
-</div>
-
-
-<!-- ================= STYLE ================= -->
 <style>
-
-.table td, .table th{
-vertical-align: middle;
+.service-list-page {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-.service-table tbody tr:hover{
-background:#f8f9fa;
+.page-title {
+    color: #0f172a;
+    display: flex;
+    align-items: center;
 }
 
-.card{
-border-radius:14px;
+.title-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #0f172a, #1e293b);
+    color: #34d399;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
 }
 
-/* mobile optimization */
-@media(max-width:768px){
-
-h3{
-font-size:20px;
+.btn-back {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    border-radius: 999px;
+    padding: 5px 14px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    transition: all 0.2s ease;
 }
 
-.btn{
-margin-bottom:4px;
+.btn-back:hover {
+    background: #f1f5f9;
+    color: #0f172a;
 }
 
+.btn-add-service {
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #ffffff;
+    border: none;
+    border-radius: 12px;
+    padding: 10px 20px;
+    font-weight: 600;
+    font-size: 0.92rem;
+    box-shadow: 0 8px 18px rgba(16, 185, 129, 0.28);
+    transition: all 0.2s ease;
 }
 
+.btn-add-service:hover {
+    background: linear-gradient(135deg, #059669, #047857);
+    color: #ffffff;
+    transform: translateY(-2px);
+}
+
+/* STAT CARDS */
+.stat-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: #ffffff;
+    border-radius: 16px;
+    padding: 16px 18px;
+    text-decoration: none;
+    color: #0f172a;
+    border: 1.5px solid #e2e8f0;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+    transition: all 0.2s ease;
+    height: 100%;
+}
+
+.stat-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.09);
+    color: #0f172a;
+}
+
+.stat-card.active-stat {
+    border-color: #0f172a;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+}
+
+.stat-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+}
+
+.stat-total .stat-icon { background: #eff6ff; color: #2563eb; }
+.stat-overdue .stat-icon { background: #fef2f2; color: #dc2626; }
+.stat-soon .stat-icon { background: #fffbeb; color: #d97706; }
+.stat-done .stat-icon { background: #ecfdf5; color: #059669; }
+
+.stat-number {
+    font-size: 1.45rem;
+    font-weight: 800;
+    line-height: 1.1;
+}
+
+.stat-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #64748b;
+    margin-top: 2px;
+}
+
+/* WARNING STRIP */
+.warning-strip {
+    background: linear-gradient(135deg, #fff7ed 0%, #fef2f2 100%);
+    border: 1.5px solid #fed7aa;
+    border-left: 5px solid #ea580c;
+    border-radius: 16px;
+    padding: 14px 18px;
+    box-shadow: 0 4px 16px rgba(234, 88, 12, 0.08);
+}
+
+.warning-pulse-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    background: #ea580c;
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    animation: svcPulse 2s infinite;
+}
+
+@keyframes svcPulse {
+    0% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.45); }
+    70% { box-shadow: 0 0 0 10px rgba(234, 88, 12, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0); }
+}
+
+.warning-title {
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: #9a3412;
+}
+
+.warning-sub {
+    font-size: 0.8rem;
+    color: #c2410c;
+}
+
+.urgent-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: transform 0.15s ease;
+}
+
+.urgent-chip:hover {
+    transform: translateY(-1px);
+}
+
+.chip-danger {
+    background: #dc2626;
+    color: #ffffff;
+}
+
+.chip-today {
+    background: #ea580c;
+    color: #ffffff;
+}
+
+.chip-warning {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fcd34d;
+}
+
+.chip-name {
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chip-divider { opacity: 0.6; }
+
+/* FILTER BAR */
+.filter-card {
+    border-radius: 16px;
+    background: #ffffff;
+}
+
+.filter-label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #64748b;
+    margin-bottom: 4px;
+}
+
+.filter-input {
+    border-radius: 10px;
+    border: 1.5px solid #e2e8f0;
+    background: #f8fafc;
+    font-size: 0.88rem;
+    padding: 8px 12px;
+}
+
+.filter-input:focus {
+    background: #ffffff;
+    border-color: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
+}
+
+.search-input-wrap {
+    position: relative;
+}
+
+.search-icon {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    font-size: 0.88rem;
+    pointer-events: none;
+}
+
+.btn-filter {
+    background: #0f172a;
+    color: #ffffff;
+    border: none;
+    border-radius: 10px;
+    padding: 8px 16px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    transition: all 0.2s ease;
+}
+
+.btn-filter:hover {
+    background: #1e293b;
+    color: #ffffff;
+}
+
+.btn-reset {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-weight: 600;
+}
+
+.btn-reset:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+/* TABLE CARD */
+.table-card {
+    border-radius: 18px;
+    overflow: hidden;
+    background: #ffffff;
+}
+
+.svc-table thead th {
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 14px 16px;
+    border-bottom: 1.5px solid #e2e8f0;
+    white-space: nowrap;
+}
+
+.svc-table tbody td {
+    padding: 14px 16px;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+}
+
+.svc-row {
+    transition: background 0.15s ease;
+    border-left: 4px solid transparent;
+}
+
+.svc-row:hover {
+    background: #f8fafc;
+}
+
+.row-danger {
+    border-left-color: #dc2626;
+    background: #fffafa;
+}
+
+.row-danger:hover {
+    background: #fef2f2;
+}
+
+.row-today {
+    border-left-color: #ea580c;
+    background: #fffaf5;
+}
+
+.row-today:hover {
+    background: #fff7ed;
+}
+
+.row-warning {
+    border-left-color: #f59e0b;
+    background: #fffdf5;
+}
+
+.row-warning:hover {
+    background: #fefce8;
+}
+
+.cust-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #eff6ff;
+    color: #2563eb;
+    font-weight: 800;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.av-danger { background: #fee2e2; color: #b91c1c; }
+.av-warning { background: #fef3c7; color: #b45309; }
+.av-done { background: #d1fae5; color: #047857; }
+
+.cust-name-link {
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: #0f172a;
+    text-decoration: none;
+}
+
+.cust-name-link:hover {
+    color: #059669;
+    text-decoration: underline;
+}
+
+.cust-sub {
+    font-size: 0.76rem;
+    color: #64748b;
+    margin-top: 1px;
+}
+
+.place-text {
+    font-size: 0.87rem;
+    color: #334155;
+    font-weight: 500;
+}
+
+.date-text {
+    font-size: 0.87rem;
+    color: #334155;
+    white-space: nowrap;
+}
+
+/* COUNTDOWN WARNING PILLS */
+.svc-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.svc-pill-danger {
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+}
+
+.svc-pill-today {
+    background: #ea580c;
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(234, 88, 12, 0.35);
+}
+
+.svc-pill-warning {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fcd34d;
+}
+
+.svc-pill-upcoming {
+    background: #e0f2fe;
+    color: #0369a1;
+    border: 1px solid #bae6fd;
+}
+
+.svc-pill-scheduled {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+}
+
+.svc-pill-info {
+    background: #dbeafe;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+}
+
+.svc-pill-muted {
+    background: #f1f5f9;
+    color: #64748b;
+}
+
+.svc-pill-done {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+/* STATUS BADGES */
+.status-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 0.74rem;
+    font-weight: 700;
+}
+
+.badge-completed {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+}
+
+.badge-pending {
+    background: #fffbeb;
+    color: #b45309;
+    border: 1px solid #fde68a;
+}
+
+/* UNIFORM ACTION BUTTONS */
+.svc-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.svc-act-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    text-decoration: none;
+    transition: all 0.18s ease;
+    border: none;
+}
+
+.svc-act-btn:hover {
+    transform: translateY(-2px);
+}
+
+.act-view { background: #1e293b; color: #ffffff; }
+.act-view:hover { background: #0f172a; color: #ffffff; }
+
+.act-done { background: #10b981; color: #ffffff; }
+.act-done:hover { background: #059669; color: #ffffff; }
+
+.act-undo { background: #f59e0b; color: #ffffff; }
+.act-undo:hover { background: #d97706; color: #ffffff; }
+
+.act-edit { background: #3b82f6; color: #ffffff; }
+.act-edit:hover { background: #2563eb; color: #ffffff; }
+
+.act-delete { background: #ef4444; color: #ffffff; }
+.act-delete:hover { background: #dc2626; color: #ffffff; }
+
+/* EMPTY STATE */
+.empty-icon {
+    width: 58px;
+    height: 58px;
+    border-radius: 18px;
+    background: #f1f5f9;
+    color: #94a3b8;
+    font-size: 1.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+@media (max-width: 768px) {
+    .stat-card {
+        padding: 12px 14px;
+    }
+    .stat-number {
+        font-size: 1.2rem;
+    }
+}
 </style>
 
 {% endblock %}

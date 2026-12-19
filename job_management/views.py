@@ -1,5 +1,132 @@
 from django.shortcuts import render, redirect, get_object_or_404
+from django.http import JsonResponse
+from django.db.models import Case, When, IntegerField
+from datetime import timedelta
+from customer.models import Customer
 from .models import Job
+
+
+# ---------------- CUSTOMER AUTOCOMPLETE ----------------
+def customer_search(request):
+    query = (request.GET.get("q") or request.GET.get("term") or "").strip()
+
+    if not query:
+        return JsonResponse([], safe=False)
+
+    customers = (
+        Customer.objects.filter(name__icontains=query)
+        .annotate(
+            rank=Case(
+                When(name__istartswith=query, then=0),
+                default=1,
+                output_field=IntegerField(),
+            )
+        )
+        .order_by("rank", "name")[:15]
+    )
+
+    data = [
+        {
+            "id": c.id,
+            "name": c.name,
+            "place": c.place or "",
+            "phone": c.phone or "",
+        }
+        for c in customers
+    ]
+    return JsonResponse(data, safe=False)
+
+
+def _get_service_alert(job, today):
+    if job.status == "COMPLETED":
+        if job.next_maintenance_date:
+            diff = (job.next_maintenance_date - today).days
+            if diff == 0:
+                return {
+                    "label": "Next due today",
+                    "level": "info",
+                    "icon": "fa-bell",
+                    "days": 0,
+                    "category": "completed_followup",
+                }
+            if diff == 1:
+                return {
+                    "label": "Next in 1 day",
+                    "level": "info",
+                    "icon": "fa-calendar-check",
+                    "days": 1,
+                    "category": "completed_followup",
+                }
+            if 2 <= diff <= 14:
+                return {
+                    "label": f"Next in {diff} days",
+                    "level": "info",
+                    "icon": "fa-calendar-check",
+                    "days": diff,
+                    "category": "completed_followup",
+                }
+        return None
+
+    if not job.next_maintenance_date:
+        return {
+            "label": "No next date",
+            "level": "muted",
+            "icon": "fa-calendar-minus",
+            "days": None,
+            "category": "none",
+        }
+
+    diff = (job.next_maintenance_date - today).days
+
+    if diff < 0:
+        overdue_days = abs(diff)
+        day_word = "day" if overdue_days == 1 else "days"
+        return {
+            "label": f"{overdue_days} {day_word} overdue",
+            "level": "danger",
+            "icon": "fa-triangle-exclamation",
+            "days": diff,
+            "category": "overdue",
+        }
+    if diff == 0:
+        return {
+            "label": "Service today!",
+            "level": "today",
+            "icon": "fa-bell",
+            "days": 0,
+            "category": "due_soon",
+        }
+    if diff == 1:
+        return {
+            "label": "1 day to go",
+            "level": "warning",
+            "icon": "fa-clock",
+            "days": 1,
+            "category": "due_soon",
+        }
+    if diff <= 7:
+        return {
+            "label": f"{diff} days to go",
+            "level": "warning",
+            "icon": "fa-clock",
+            "days": diff,
+            "category": "due_soon",
+        }
+    if diff <= 30:
+        return {
+            "label": f"{diff} days to go",
+            "level": "upcoming",
+            "icon": "fa-calendar-check",
+            "days": diff,
+            "category": "upcoming",
+        }
+    return {
+        "label": f"{diff} days to go",
+        "level": "scheduled",
+        "icon": "fa-calendar",
+        "days": diff,
+        "category": "scheduled",
+    }
 
 
 # ---------------- ENQUIRY ADD ----------------
@@ -38,12 +165,15 @@ def add_maintenance(request):
 def add_service(request):
 
     if request.method == "POST":
+        next_date = (request.POST.get("next_date") or "").strip() or None
+        details = (request.POST.get("details") or "").strip()
         Job.objects.create(
             job_type="SERVICE",
-            name=request.POST.get("name"),
-            place=request.POST.get("place"),
+            name=(request.POST.get("name") or "").strip(),
+            place=(request.POST.get("place") or "").strip(),
             date=request.POST.get("date"),
-            next_maintenance_date=request.POST.get("next_date"),
+            next_maintenance_date=next_date,
+            maintenance_details=details,
         )
         return redirect("service_list")
 
@@ -250,42 +380,99 @@ from datetime import date
 
 def service_list(request):
 
-    search = request.GET.get("q")
-    month = request.GET.get("month")
-    status = request.GET.get("status")
+    search = (request.GET.get("q") or "").strip()
+    month = (request.GET.get("month") or "").strip()
+    status = (request.GET.get("status") or "").strip()
+    alert_filter = (request.GET.get("alert") or "").strip()
 
-    services = Job.objects.filter(job_type="SERVICE")
+    today = date.today()
+    soon_limit = today + timedelta(days=7)
 
-    # SEARCH
+    all_services = Job.objects.filter(job_type="SERVICE")
+
+    # SUMMARY STATS
+    total_count = all_services.count()
+    pending_count = all_services.filter(status="PENDING").count()
+    completed_count = all_services.filter(status="COMPLETED").count()
+    overdue_count = all_services.filter(
+        status="PENDING",
+        next_maintenance_date__lt=today,
+    ).count()
+    due_soon_count = all_services.filter(
+        status="PENDING",
+        next_maintenance_date__gte=today,
+        next_maintenance_date__lte=soon_limit,
+    ).count()
+
+    # TOP URGENT ALERTS (overdue or due within 7 days)
+    urgent_qs = all_services.filter(
+        status="PENDING",
+        next_maintenance_date__lte=soon_limit,
+    ).order_by("next_maintenance_date", "name")[:6]
+    urgent_services = []
+    for svc in urgent_qs:
+        svc.alert = _get_service_alert(svc, today)
+        urgent_services.append(svc)
+
+    # FILTERED QUERYSET
+    services = all_services
+
     if search:
         services = services.filter(
             Q(name__icontains=search) |
             Q(place__icontains=search)
         )
 
-    # MONTH FILTER
     if month:
         services = services.filter(date__month=month)
 
-    # STATUS FILTER
     if status:
         services = services.filter(status=status)
 
-    # PREVIOUS MONTH PENDING ALERT
-    today = date.today()
+    if alert_filter == "overdue":
+        services = services.filter(
+            status="PENDING",
+            next_maintenance_date__lt=today,
+        ).order_by("next_maintenance_date")
+    elif alert_filter == "due_soon":
+        services = services.filter(
+            status="PENDING",
+            next_maintenance_date__gte=today,
+            next_maintenance_date__lte=soon_limit,
+        ).order_by("next_maintenance_date")
+    elif alert_filter == "upcoming":
+        services = services.filter(
+            status="PENDING",
+            next_maintenance_date__gt=soon_limit,
+        ).order_by("next_maintenance_date")
+    else:
+        services = services.order_by("-date", "-id")
 
-    previous_pending = Job.objects.filter(
-        job_type="SERVICE",
+    service_items = []
+    for svc in services:
+        svc.alert = _get_service_alert(svc, today)
+        service_items.append(svc)
+
+    previous_pending = all_services.filter(
         status="PENDING",
-        date__month__lt=today.month
+        date__month__lt=today.month,
     )
 
     context = {
-        "services": services.order_by("-date"),
+        "services": service_items,
+        "urgent_services": urgent_services,
         "previous_pending": previous_pending,
         "search": search,
         "month": month,
         "status": status,
+        "alert_filter": alert_filter,
+        "has_filters": bool(search or month or status or alert_filter),
+        "total_count": total_count,
+        "pending_count": pending_count,
+        "completed_count": completed_count,
+        "overdue_count": overdue_count,
+        "due_soon_count": due_soon_count,
+        "today": today,
     }
 
     return render(
@@ -294,31 +481,41 @@ def service_list(request):
         context
     )
 
+
 def view_service(request, id):
 
     job = get_object_or_404(Job, id=id)
+    today = date.today()
+    job.alert = _get_service_alert(job, today)
 
     history = Job.objects.filter(
         job_type="SERVICE",
         name=job.name,
         place=job.place
-    ).order_by("-date")
+    ).exclude(id=job.id).order_by("-date")
 
     return render(
         request,
         "job_management/view_service.html",
-        {"job": job, "history": history}
+        {
+            "service": job,
+            "job": job,
+            "alert": job.alert,
+            "history": history,
+        }
     )
+
 
 def edit_service(request, id):
 
     job = get_object_or_404(Job, id=id)
 
     if request.method == "POST":
-        job.name = request.POST.get("name")
-        job.place = request.POST.get("place")
+        job.name = (request.POST.get("name") or "").strip()
+        job.place = (request.POST.get("place") or "").strip()
         job.date = request.POST.get("date")
-        job.next_maintenance_date = request.POST.get("next_date")
+        job.next_maintenance_date = (request.POST.get("next_date") or "").strip() or None
+        job.maintenance_details = (request.POST.get("details") or "").strip()
         job.save()
 
         return redirect("service_list")
@@ -328,6 +525,7 @@ def edit_service(request, id):
         "job_management/edit_service.html",
         {"job": job}
     )
+
 
 # ================= DELETE SERVICE =================
 def delete_service(request, id):
@@ -341,7 +539,7 @@ def delete_service(request, id):
     return render(
         request,
         "job_management/delete_service.html",
-        {"job": job}
+        {"service": job, "job": job}
     )
 
 

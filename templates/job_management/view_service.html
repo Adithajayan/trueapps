@@ -1,90 +1,301 @@
 {% extends "base.html" %}
 {% block content %}
 
-<div class="container mt-4">
+<div class="container py-4 view-service-page">
 
-<!-- PAGE HEADER -->
-<div class="d-flex align-items-center gap-3 mb-4">
+    <!-- PAGE HEADER -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <a href="{% url 'service_list' %}" class="btn btn-back">
+            <i class="fa fa-arrow-left me-1"></i> Back to List
+        </a>
+        <div class="d-flex gap-2">
+            <a href="{% url 'toggle_status' service.id %}" class="btn btn-sm rounded-pill px-3 {% if service.status == 'COMPLETED' %}btn-outline-warning{% else %}btn-success{% endif %} fw-semibold">
+                {% if service.status == "COMPLETED" %}
+                    <i class="fa fa-rotate-left me-1"></i> Mark Pending
+                {% else %}
+                    <i class="fa fa-check me-1"></i> Mark Completed
+                {% endif %}
+            </a>
+        </div>
+    </div>
 
-<a href="{% url 'job_dashboard' %}"
-class="btn btn-outline-secondary btn-sm rounded-pill px-3">
-← Back
-</a>
+    <div class="row justify-content-center">
+        <div class="col-12 col-lg-9">
 
-<h3 class="fw-bold mb-0">👁 Service Details</h3>
+            <!-- MAIN DETAILS CARD -->
+            <div class="card detail-card border-0 shadow-lg mb-4">
+                <div class="detail-header">
+                    <div class="d-flex align-items-center gap-3 flex-wrap">
+                        <div class="avatar-circle">
+                            {{ service.name|slice:":1"|upper }}
+                        </div>
+                        <div>
+                            <h4 class="fw-bold mb-1 text-white">{{ service.name }}</h4>
+                            <div class="header-place">
+                                <i class="fa fa-location-dot me-1"></i> {{ service.place }}
+                            </div>
+                        </div>
+                    </div>
 
-</div>
+                    <div class="d-flex flex-column align-items-start align-items-sm-end gap-2">
+                        {% if service.status == "COMPLETED" %}
+                            <span class="status-pill status-completed">
+                                <i class="fa fa-circle-check me-1"></i> Completed
+                            </span>
+                        {% else %}
+                            <span class="status-pill status-pending">
+                                <i class="fa fa-hourglass-half me-1"></i> Pending
+                            </span>
+                        {% endif %}
 
+                        {% if alert %}
+                            <span class="alert-pill alert-{{ alert.level }}">
+                                <i class="fa {{ alert.icon }} me-1"></i> {{ alert.label }}
+                            </span>
+                        {% endif %}
+                    </div>
+                </div>
 
-<div class="card shadow border-0 p-4 service-details-card">
+                <div class="card-body p-4">
 
-<div class="row g-4">
+                    <div class="row g-3 mb-4">
+                        <div class="col-12 col-sm-6">
+                            <div class="info-tile">
+                                <div class="info-label">
+                                    <i class="fa fa-calendar-check text-success me-1"></i> Completion Date
+                                </div>
+                                <div class="info-value">{{ service.date|date:"d M Y" }}</div>
+                            </div>
+                        </div>
 
-<div class="col-12 col-md-6">
-<label class="text-muted">Customer Name</label>
-<h5>{{ service.name }}</h5>
-</div>
+                        <div class="col-12 col-sm-6">
+                            <div class="info-tile">
+                                <div class="info-label">
+                                    <i class="fa fa-calendar-plus text-warning me-1"></i> Next Service Date
+                                </div>
+                                <div class="info-value">
+                                    {% if service.next_maintenance_date %}
+                                        {{ service.next_maintenance_date|date:"d M Y" }}
+                                    {% else %}
+                                        <span class="text-muted fw-normal">Not set</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
 
-<div class="col-12 col-md-6">
-<label class="text-muted">Place</label>
-<h5>{{ service.place }}</h5>
-</div>
+                    <div class="mb-4">
+                        <div class="info-label mb-2">
+                            <i class="fa fa-note-sticky text-secondary me-1"></i> Service Details
+                        </div>
+                        <div class="details-box">
+                            {% if service.maintenance_details %}
+                                {{ service.maintenance_details|linebreaksbr }}
+                            {% else %}
+                                <span class="text-muted fst-italic">No service details recorded.</span>
+                            {% endif %}
+                        </div>
+                    </div>
 
-<div class="col-12 col-md-6">
-<label class="text-muted">Service Date</label>
-<h5>{{ service.date }}</h5>
-</div>
+                    <div class="d-flex flex-column flex-sm-row gap-2">
+                        <a href="{% url 'edit_service' service.id %}" class="btn btn-primary flex-grow-1 action-lg-btn">
+                            <i class="fa fa-pen-to-square me-2"></i> Edit Service
+                        </a>
+                        <a href="{% url 'delete_service' service.id %}" class="btn btn-danger flex-grow-1 action-lg-btn">
+                            <i class="fa fa-trash me-2"></i> Delete Service
+                        </a>
+                    </div>
 
-<div class="col-12 col-md-6">
-<label class="text-muted">Next Maintenance</label>
-<h5>{{ service.next_maintenance_date }}</h5>
-</div>
+                </div>
+            </div>
 
-<div class="col-12 col-md-6">
-<label class="text-muted">Status</label><br>
+            <!-- SERVICE HISTORY -->
+            {% if history %}
+            <div class="card border-0 shadow-sm history-card">
+                <div class="card-body p-4">
+                    <h6 class="fw-bold mb-3 text-dark">
+                        <i class="fa fa-clock-rotate-left text-primary me-2"></i>
+                        Previous Service History for {{ service.name }}
+                    </h6>
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Completion Date</th>
+                                    <th>Next Service Date</th>
+                                    <th>Details</th>
+                                    <th>Status</th>
+                                    <th class="text-end">View</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for h in history %}
+                                <tr>
+                                    <td class="fw-semibold">{{ h.date|date:"d M Y" }}</td>
+                                    <td>
+                                        {% if h.next_maintenance_date %}
+                                            {{ h.next_maintenance_date|date:"d M Y" }}
+                                        {% else %}
+                                            <span class="text-muted">-</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-muted small">{{ h.maintenance_details|default:"—"|truncatechars:45 }}</td>
+                                    <td>
+                                        {% if h.status == "COMPLETED" %}
+                                            <span class="badge rounded-pill bg-success-subtle text-success-emphasis">Completed</span>
+                                        {% else %}
+                                            <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis">Pending</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-end">
+                                        <a href="{% url 'view_service' h.id %}" class="btn btn-sm btn-outline-dark rounded-3">
+                                            <i class="fa fa-eye"></i>
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
 
-{% if service.status == "COMPLETED" %}
-<span class="badge bg-success fs-6">Completed</span>
-{% else %}
-<span class="badge bg-warning text-dark fs-6">Pending</span>
-{% endif %}
-
-</div>
-
-</div>
-
-<hr>
-
-<div class="d-flex flex-column flex-sm-row gap-2">
-
-<a href="{% url 'edit_service' service.id %}" class="btn btn-primary w-100">
-✏ Edit
-</a>
-
-<a href="{% url 'delete_service' service.id %}" class="btn btn-danger w-100">
-🗑 Delete
-</a>
-
-</div>
-
-</div>
+        </div>
+    </div>
 </div>
 
 <style>
-
-.service-details-card{
-border-radius:16px;
+.view-service-page {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-/* MOBILE */
-@media(max-width:768px){
-
-h3{
-font-size:22px;
+.btn-back {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    border-radius: 999px;
+    padding: 6px 16px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
 }
 
+.btn-back:hover {
+    background: #f1f5f9;
+    color: #0f172a;
 }
 
+.detail-card, .history-card {
+    border-radius: 20px;
+    overflow: hidden;
+}
+
+.detail-header {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    padding: 24px 28px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.avatar-circle {
+    width: 54px;
+    height: 54px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #ffffff;
+    font-size: 1.4rem;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.header-place {
+    color: #cbd5e1;
+    font-size: 0.92rem;
+}
+
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.status-completed {
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7;
+    border: 1px solid rgba(110, 231, 183, 0.35);
+}
+
+.status-pending {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fcd34d;
+    border: 1px solid rgba(252, 211, 77, 0.35);
+}
+
+.alert-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.alert-danger { background: #dc2626; color: #fff; }
+.alert-today { background: #ea580c; color: #fff; }
+.alert-warning { background: #f59e0b; color: #1e293b; }
+.alert-upcoming { background: #0ea5e9; color: #fff; }
+.alert-scheduled { background: #334155; color: #e2e8f0; }
+.alert-info { background: #2563eb; color: #fff; }
+.alert-muted { background: #475569; color: #e2e8f0; }
+
+.info-tile {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 16px 18px;
+}
+
+.info-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    margin-bottom: 6px;
+}
+
+.info-value {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.details-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 16px 18px;
+    color: #334155;
+    min-height: 70px;
+    font-size: 0.95rem;
+    line-height: 1.6;
+}
+
+.action-lg-btn {
+    border-radius: 12px;
+    padding: 11px 20px;
+    font-weight: 600;
+}
 </style>
 
 {% endblock %}

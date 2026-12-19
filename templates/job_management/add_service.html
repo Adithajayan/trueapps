@@ -1,100 +1,584 @@
 {% extends "base.html" %}
 {% block content %}
 
-<div class="container mt-4">
+<div class="container py-4 service-form-page">
 
-<!-- Back Button -->
-<div class="mb-3">
-<a href="{% url 'job_dashboard' %}" class="btn btn-secondary btn-sm">
-← Back
-</a>
-</div>
+    <!-- Back Button -->
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <a href="{% url 'job_dashboard' %}" class="btn btn-back">
+            <i class="fa fa-arrow-left me-1"></i> Back
+        </a>
+        <a href="{% url 'service_list' %}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+            <i class="fa fa-list me-1"></i> Service List
+        </a>
+    </div>
 
-<div class="row justify-content-center">
-<div class="col-12 col-md-10 col-lg-8">
+    <div class="row justify-content-center">
+        <div class="col-12 col-md-10 col-lg-8">
 
-<div class="card shadow-lg border-0">
-<div class="card-body">
+            <div class="card form-card border-0 shadow-lg">
+                <div class="form-card-header">
+                    <div class="header-icon">
+                        <i class="fa fa-screwdriver-wrench"></i>
+                    </div>
+                    <div>
+                        <h4 class="fw-bold mb-0">Add Service Call</h4>
+                        <p class="mb-0 header-sub">Search an existing customer or enter a new one. Next service date auto-calculates to 6 months after completion.</p>
+                    </div>
+                </div>
 
-<h4 class="fw-bold mb-4">🛠 Add Service Call</h4>
+                <div class="card-body p-4 p-md-4">
+                    <form method="POST" autocomplete="off">
+                        {% csrf_token %}
 
-<form method="POST">
-{% csrf_token %}
+                        <div class="row g-3">
 
-<div class="row g-3">
+                            <!-- Customer Name with Autocomplete -->
+                            <div class="col-12 col-md-6">
+                                <label for="customerNameInput" class="form-label field-label">
+                                    <i class="fa fa-user me-1 text-primary"></i> Customer Name <span class="text-danger">*</span>
+                                </label>
+                                <div class="autocomplete-wrapper">
+                                    <input
+                                        type="text"
+                                        id="customerNameInput"
+                                        name="name"
+                                        class="form-control modern-input"
+                                        placeholder="Type customer name..."
+                                        autocomplete="off"
+                                        required
+                                    >
+                                    <span class="input-spinner d-none" id="searchSpinner">
+                                        <i class="fa fa-spinner fa-spin"></i>
+                                    </span>
+                                    <div id="customerSuggestions" class="suggestions-dropdown d-none" role="listbox"></div>
+                                </div>
+                                <small class="text-muted field-hint" id="selectedCustomerHint">
+                                    Start typing to see matching customers
+                                </small>
+                            </div>
 
-<div class="col-12 col-md-6">
-<label>Customer Name</label>
-<input type="text" name="name" class="form-control" required>
-</div>
+                            <!-- Place (Auto-filled & Editable) -->
+                            <div class="col-12 col-md-6">
+                                <label for="placeInput" class="form-label field-label">
+                                    <i class="fa fa-location-dot me-1 text-danger"></i> Place <span class="text-danger">*</span>
+                                </label>
+                                <input
+                                    type="text"
+                                    id="placeInput"
+                                    name="place"
+                                    class="form-control modern-input"
+                                    placeholder="Auto-fills on selection (editable)"
+                                    required
+                                >
+                                <small class="text-muted field-hint">
+                                    Automatically filled when selected; you can edit anytime
+                                </small>
+                            </div>
 
-<div class="col-12 col-md-6">
-<label>Place</label>
-<input type="text" name="place" class="form-control" required>
-</div>
+                            <!-- Completion Date -->
+                            <div class="col-12 col-md-6">
+                                <label for="completionDateInput" class="form-label field-label">
+                                    <i class="fa fa-calendar-check me-1 text-success"></i> Completion Date <span class="text-danger">*</span>
+                                </label>
+                                <input
+                                    type="date"
+                                    id="completionDateInput"
+                                    name="date"
+                                    class="form-control modern-input"
+                                    required
+                                >
+                            </div>
 
-<div class="col-12 col-md-6">
-<label>Service Date</label>
-<input type="date" name="date" class="form-control" required>
-</div>
+                            <!-- Next Service Date (Auto +6 Months) -->
+                            <div class="col-12 col-md-6">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label for="nextServiceDateInput" class="form-label field-label mb-0">
+                                        <i class="fa fa-calendar-plus me-1 text-warning"></i> Next Service Date
+                                    </label>
+                                    <span class="auto-badge d-none" id="autoDateBadge">
+                                        <i class="fa fa-wand-magic-sparkles me-1"></i>+6 months
+                                    </span>
+                                </div>
+                                <input
+                                    type="date"
+                                    id="nextServiceDateInput"
+                                    name="next_date"
+                                    class="form-control modern-input"
+                                >
+                                <small class="text-muted field-hint">
+                                    Auto-filled 6 months after Completion Date (editable)
+                                </small>
+                            </div>
 
-<div class="col-12 col-md-6">
-<label>Next Service Date</label>
-<input type="date" name="next_date" class="form-control">
-</div>
+                            <!-- Service Details -->
+                            <div class="col-12">
+                                <label for="detailsInput" class="form-label field-label">
+                                    <i class="fa fa-note-sticky me-1 text-secondary"></i> Service Details
+                                </label>
+                                <textarea
+                                    id="detailsInput"
+                                    name="details"
+                                    rows="3"
+                                    class="form-control modern-input"
+                                    placeholder="Work completed, remarks, or items serviced..."
+                                ></textarea>
+                            </div>
 
-<div class="col-12">
-<label>Service Details</label>
-<textarea name="details" class="form-control"></textarea>
-</div>
+                        </div>
 
-</div>
+                        <div class="d-flex flex-column flex-sm-row gap-2 mt-4">
+                            <button type="submit" class="btn btn-save flex-grow-1">
+                                <i class="fa fa-floppy-disk me-2"></i> Save Service
+                            </button>
+                            <a href="{% url 'service_list' %}" class="btn btn-cancel">
+                                Cancel
+                            </a>
+                        </div>
 
-<button class="btn btn-success mt-4 w-100">
-💾 Save Service
-</button>
+                    </form>
+                </div>
+            </div>
 
-</form>
-
-</div>
-</div>
-
-</div>
-</div>
+        </div>
+    </div>
 
 </div>
 
 <style>
-
-/* Card styling */
-.card{
-border-radius:18px;
+.service-form-page {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-/* Inputs */
-.form-control{
-border-radius:10px;
+.btn-back {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    border-radius: 999px;
+    padding: 6px 16px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    transition: all 0.2s ease;
 }
 
-/* Button */
-.btn{
-border-radius:10px;
-font-weight:600;
+.btn-back:hover {
+    background: #f1f5f9;
+    color: #0f172a;
+    transform: translateX(-2px);
 }
 
-/* Mobile improvement */
-@media (max-width:576px){
-
-.card-body{
-padding:22px;
+.form-card {
+    border-radius: 20px;
+    overflow: visible;
+    background: #ffffff;
 }
 
-h4{
-font-size:20px;
+.form-card-header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 22px 28px;
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #f8fafc;
+    border-radius: 20px 20px 0 0;
 }
 
+.header-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #10b981, #059669);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    color: #ffffff;
+    flex-shrink: 0;
+    box-shadow: 0 6px 16px rgba(16, 185, 129, 0.35);
 }
 
+.header-sub {
+    font-size: 0.84rem;
+    color: #cbd5e1;
+}
+
+.field-label {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 6px;
+}
+
+.field-hint {
+    font-size: 0.76rem;
+    display: block;
+    margin-top: 4px;
+}
+
+.modern-input {
+    border-radius: 12px;
+    border: 1.5px solid #e2e8f0;
+    padding: 10px 14px;
+    font-size: 0.94rem;
+    color: #0f172a;
+    background: #f8fafc;
+    transition: all 0.2s ease;
+}
+
+.modern-input:focus {
+    background: #ffffff;
+    border-color: #10b981;
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.14);
+}
+
+.modern-input.place-filled {
+    background: #ecfdf5;
+    border-color: #10b981;
+}
+
+.autocomplete-wrapper {
+    position: relative;
+}
+
+.input-spinner {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #64748b;
+    font-size: 0.9rem;
+    pointer-events: none;
+}
+
+.suggestions-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    box-shadow: 0 18px 38px rgba(15, 23, 42, 0.14);
+    max-height: 270px;
+    overflow-y: auto;
+    z-index: 1080;
+    padding: 6px;
+}
+
+.suggestion-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.suggestion-item:hover,
+.suggestion-item.active {
+    background: #eff6ff;
+}
+
+.suggestion-name {
+    font-weight: 600;
+    font-size: 0.92rem;
+    color: #0f172a;
+}
+
+.suggestion-name mark {
+    background: #fef08a;
+    color: #0f172a;
+    padding: 0 2px;
+    border-radius: 3px;
+}
+
+.suggestion-place {
+    font-size: 0.78rem;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 180px;
+}
+
+.suggestion-empty {
+    padding: 12px 14px;
+    font-size: 0.85rem;
+    color: #64748b;
+    text-align: center;
+}
+
+.auto-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.btn-save {
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #ffffff;
+    border: none;
+    border-radius: 12px;
+    padding: 12px 24px;
+    font-weight: 600;
+    font-size: 0.96rem;
+    box-shadow: 0 8px 18px rgba(16, 185, 129, 0.28);
+    transition: all 0.2s ease;
+}
+
+.btn-save:hover {
+    background: linear-gradient(135deg, #059669, #047857);
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 10px 22px rgba(16, 185, 129, 0.35);
+}
+
+.btn-cancel {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 12px 24px;
+    font-weight: 600;
+    font-size: 0.96rem;
+    transition: all 0.2s ease;
+}
+
+.btn-cancel:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+@media (max-width: 576px) {
+    .form-card-header {
+        padding: 18px 20px;
+    }
+    .header-icon {
+        width: 42px;
+        height: 42px;
+    }
+}
 </style>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const searchUrl = "{% url 'job_customer_search' %}";
+    const nameInput = document.getElementById("customerNameInput");
+    const placeInput = document.getElementById("placeInput");
+    const dropdown = document.getElementById("customerSuggestions");
+    const spinner = document.getElementById("searchSpinner");
+    const hint = document.getElementById("selectedCustomerHint");
+    const completionDateInput = document.getElementById("completionDateInput");
+    const nextServiceDateInput = document.getElementById("nextServiceDateInput");
+    const autoDateBadge = document.getElementById("autoDateBadge");
+
+    let debounceTimer = null;
+    let currentResults = [];
+    let activeIndex = -1;
+    let activeController = null;
+
+    function escapeHtml(text) {
+        const div = document.createElement("div");
+        div.textContent = text || "";
+        return div.innerHTML;
+    }
+
+    function highlightMatch(text, query) {
+        const safeText = text || "";
+        const q = (query || "").trim();
+        if (!q) return escapeHtml(safeText);
+        const idx = safeText.toLowerCase().indexOf(q.toLowerCase());
+        if (idx === -1) return escapeHtml(safeText);
+        return (
+            escapeHtml(safeText.slice(0, idx)) +
+            "<mark>" +
+            escapeHtml(safeText.slice(idx, idx + q.length)) +
+            "</mark>" +
+            escapeHtml(safeText.slice(idx + q.length))
+        );
+    }
+
+    function hideDropdown() {
+        dropdown.classList.add("d-none");
+        activeIndex = -1;
+    }
+
+    function selectCustomer(customer) {
+        nameInput.value = customer.name || "";
+        placeInput.value = customer.place || "";
+        placeInput.classList.add("place-filled");
+        setTimeout(() => placeInput.classList.remove("place-filled"), 1400);
+        hint.innerHTML = `<span class="text-success"><i class="fa fa-check-circle me-1"></i>Selected existing customer (place auto-filled & editable)</span>`;
+        hideDropdown();
+        placeInput.focus();
+    }
+
+    function renderSuggestions(items, query) {
+        currentResults = items;
+        activeIndex = -1;
+
+        if (!items.length) {
+            dropdown.innerHTML = `<div class="suggestion-empty"><i class="fa fa-circle-info me-1"></i>No existing customer matches "<strong>${escapeHtml(query)}</strong>" — you can add it as new</div>`;
+            dropdown.classList.remove("d-none");
+            return;
+        }
+
+        dropdown.innerHTML = items
+            .map((item, idx) => {
+                const placeHtml = item.place
+                    ? `<span class="suggestion-place" title="${escapeHtml(item.place)}"><i class="fa fa-location-dot text-danger"></i> ${escapeHtml(item.place)}</span>`
+                    : `<span class="suggestion-place text-muted">No place</span>`;
+                return `
+                    <div class="suggestion-item" data-index="${idx}" role="option">
+                        <div class="d-flex align-items-center gap-2 min-w-0">
+                            <i class="fa fa-user text-primary opacity-75"></i>
+                            <span class="suggestion-name">${highlightMatch(item.name, query)}</span>
+                        </div>
+                        ${placeHtml}
+                    </div>
+                `;
+            })
+            .join("");
+
+        dropdown.querySelectorAll(".suggestion-item").forEach((el) => {
+            el.addEventListener("mousedown", function (e) {
+                e.preventDefault();
+                const idx = parseInt(this.dataset.index, 10);
+                if (!Number.isNaN(idx) && currentResults[idx]) {
+                    selectCustomer(currentResults[idx]);
+                }
+            });
+        });
+
+        dropdown.classList.remove("d-none");
+    }
+
+    function fetchCustomers(query) {
+        if (activeController) {
+            activeController.abort();
+        }
+        activeController = new AbortController();
+        spinner.classList.remove("d-none");
+
+        fetch(`${searchUrl}?q=${encodeURIComponent(query)}`, {
+            signal: activeController.signal,
+            headers: { "X-Requested-With": "XMLHttpRequest" }
+        })
+            .then((res) => res.json())
+            .then((data) => {
+                renderSuggestions(Array.isArray(data) ? data : [], query);
+            })
+            .catch((err) => {
+                if (err.name !== "AbortError") {
+                    hideDropdown();
+                }
+            })
+            .finally(() => {
+                spinner.classList.add("d-none");
+            });
+    }
+
+    nameInput.addEventListener("input", function () {
+        const query = this.value.trim();
+        clearTimeout(debounceTimer);
+        hint.textContent = "Start typing to see matching customers";
+
+        if (!query) {
+            hideDropdown();
+            return;
+        }
+
+        debounceTimer = setTimeout(() => fetchCustomers(query), 150);
+    });
+
+    nameInput.addEventListener("keydown", function (e) {
+        if (dropdown.classList.contains("d-none") || !currentResults.length) return;
+        const items = dropdown.querySelectorAll(".suggestion-item");
+
+        if (e.key === "ArrowDown") {
+            e.preventDefault();
+            activeIndex = (activeIndex + 1) % items.length;
+        } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            activeIndex = (activeIndex - 1 + items.length) % items.length;
+        } else if (e.key === "Enter" && activeIndex >= 0) {
+            e.preventDefault();
+            selectCustomer(currentResults[activeIndex]);
+            return;
+        } else if (e.key === "Escape") {
+            hideDropdown();
+            return;
+        } else {
+            return;
+        }
+
+        items.forEach((el, idx) => el.classList.toggle("active", idx === activeIndex));
+        if (items[activeIndex]) {
+            items[activeIndex].scrollIntoView({ block: "nearest" });
+        }
+    });
+
+    document.addEventListener("click", function (e) {
+        if (!e.target.closest(".autocomplete-wrapper")) {
+            hideDropdown();
+        }
+    });
+
+    // -------- Auto-calculate Next Service Date (+6 months) --------
+    function addSixMonths(isoDateStr) {
+        if (!isoDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoDateStr)) return "";
+        const [yearStr, monthStr, dayStr] = isoDateStr.split("-");
+        const year = parseInt(yearStr, 10);
+        const month = parseInt(monthStr, 10); // 1-12
+        const day = parseInt(dayStr, 10);
+
+        const targetTotalMonths = year * 12 + (month - 1) + 6;
+        const targetYear = Math.floor(targetTotalMonths / 12);
+        const targetMonth = (targetTotalMonths % 12) + 1; // 1-12
+
+        // Clamp day to last valid day of target month (e.g., Aug 31 -> Feb 28/29)
+        const lastDayOfTargetMonth = new Date(targetYear, targetMonth, 0).getDate();
+        const targetDay = Math.min(day, lastDayOfTargetMonth);
+
+        const mm = String(targetMonth).padStart(2, "0");
+        const dd = String(targetDay).padStart(2, "0");
+        return `${targetYear}-${mm}-${dd}`;
+    }
+
+    function updateNextServiceDate() {
+        const nextDate = addSixMonths(completionDateInput.value);
+        if (nextDate) {
+            nextServiceDateInput.value = nextDate;
+            autoDateBadge.classList.remove("d-none");
+            nextServiceDateInput.classList.add("place-filled");
+            setTimeout(() => nextServiceDateInput.classList.remove("place-filled"), 1000);
+        } else {
+            autoDateBadge.classList.add("d-none");
+        }
+    }
+
+    completionDateInput.addEventListener("change", updateNextServiceDate);
+    completionDateInput.addEventListener("input", updateNextServiceDate);
+
+    nextServiceDateInput.addEventListener("input", function () {
+        const expected = addSixMonths(completionDateInput.value);
+        if (this.value && this.value !== expected) {
+            autoDateBadge.classList.add("d-none");
+        } else if (this.value && this.value === expected) {
+            autoDateBadge.classList.remove("d-none");
+        }
+    });
+});
+</script>
 
 {% endblock %}
