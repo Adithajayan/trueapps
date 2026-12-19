@@ -286,22 +286,86 @@ def add_maintenance(request):
     return render(request, "job_management/add_maintenance.html")
 
 
+from django.urls import reverse
+
+
+def _find_service_duplicates(name, place, exclude_id=None):
+    clean_name = (name or "").strip()
+    clean_place = (place or "").strip()
+    if not clean_name:
+        return "none", []
+
+    qs = Job.objects.filter(job_type="SERVICE", name__iexact=clean_name)
+    if exclude_id:
+        qs = qs.exclude(id=exclude_id)
+
+    exact_matches = []
+    same_name_matches = []
+    for rec in qs.order_by("-date", "-id")[:10]:
+        entry = {
+            "id": rec.id,
+            "name": rec.name,
+            "place": rec.place,
+            "date": rec.date.strftime("%d %b %Y") if rec.date else "",
+            "view_url": reverse("view_service", args=[rec.id]),
+        }
+        if clean_place and (rec.place or "").strip().lower() == clean_place.lower():
+            exact_matches.append(entry)
+        else:
+            same_name_matches.append(entry)
+
+    if exact_matches:
+        return "exact", exact_matches
+    if same_name_matches:
+        return "same_name", same_name_matches
+    return "none", []
+
+
+def check_service_duplicate(request):
+    name = (request.GET.get("name") or "").strip()
+    place = (request.GET.get("place") or "").strip()
+    exclude_id_raw = (request.GET.get("exclude_id") or "").strip()
+    exclude_id = int(exclude_id_raw) if exclude_id_raw.isdigit() else None
+
+    status, matches = _find_service_duplicates(name, place, exclude_id=exclude_id)
+    return JsonResponse({"status": status, "matches": matches})
+
+
 # ---------------- SERVICE ADD ----------------
 def add_service(request):
 
     if request.method == "POST":
+        name = (request.POST.get("name") or "").strip()
+        place = (request.POST.get("place") or "").strip()
         comp_date_str = (request.POST.get("date") or "").strip()
         next_date_str = (request.POST.get("next_date") or "").strip()
+        details = request.POST.get("details")
+        details = "" if details is None else details.strip()
+        confirm_duplicate = request.POST.get("confirm_duplicate") == "1"
+
         if not next_date_str and comp_date_str:
             try:
                 next_date_str = _add_months(dt_date.fromisoformat(comp_date_str), 6).isoformat()
             except ValueError:
                 next_date_str = ""
-        details = (request.POST.get("details") or "").strip()
+
+        dup_status, dup_matches = _find_service_duplicates(name, place)
+        if dup_status == "exact" and not confirm_duplicate:
+            return render(request, "job_management/add_service.html", {
+                "duplicate_matches": dup_matches,
+                "form_data": {
+                    "name": name,
+                    "place": place,
+                    "date": comp_date_str,
+                    "next_date": next_date_str,
+                    "details": details,
+                },
+            })
+
         Job.objects.create(
             job_type="SERVICE",
-            name=(request.POST.get("name") or "").strip(),
-            place=(request.POST.get("place") or "").strip(),
+            name=name,
+            place=place,
             date=comp_date_str,
             next_maintenance_date=next_date_str or None,
             maintenance_details=details,
@@ -676,17 +740,45 @@ def edit_service(request, id):
 
     if request.method == "POST":
         _, existing_state = _extract_service_data(job.maintenance_details)
-        clean_details = (request.POST.get("details") or "").strip()
-
-        job.name = (request.POST.get("name") or "").strip()
-        job.place = (request.POST.get("place") or "").strip()
+        name = (request.POST.get("name") or "").strip()
+        place = (request.POST.get("place") or "").strip()
         new_date_str = (request.POST.get("date") or "").strip()
+        manual_next_str = (request.POST.get("next_date") or "").strip()
+        clean_details = (request.POST.get("details") or "").strip()
+        confirm_duplicate = request.POST.get("confirm_duplicate") == "1"
+
+        dup_status, dup_matches = _find_service_duplicates(name, place, exclude_id=job.id)
+        if dup_status == "exact" and not confirm_duplicate:
+            schedule = _build_service_schedule(job, today)
+            job.alert = _get_service_alert(job, today, schedule=schedule)
+            return render(
+                request,
+                "job_management/edit_service.html",
+                {
+                    "job": job,
+                    "service": job,
+                    "alert": job.alert,
+                    "schedule": schedule,
+                    "clean_details": clean_details,
+                    "due_soon_days": DUE_SOON_DAYS,
+                    "duplicate_matches": dup_matches,
+                    "form_data": {
+                        "name": name,
+                        "place": place,
+                        "date": new_date_str,
+                        "next_date": manual_next_str,
+                        "details": clean_details,
+                    },
+                }
+            )
+
+        job.name = name
+        job.place = place
         job.date = dt_date.fromisoformat(new_date_str)
         job.maintenance_details = _pack_service_data(clean_details, existing_state)
 
         # Recompute schedule with updated completion date while preserving done marks
         schedule = _build_service_schedule(job, today)
-        manual_next_str = (request.POST.get("next_date") or "").strip()
 
         if schedule["all_done"]:
             job.status = "COMPLETED"

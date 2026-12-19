@@ -22,14 +22,43 @@
                         <i class="fa fa-pen-to-square"></i>
                     </div>
                     <div>
-                        <h4 class="fw-bold mb-0">Edit Service Call</h4>
+                        <h4 class="fw-bold mb-0">Edit Service</h4>
                         <p class="mb-0 header-sub">Update customer details, completion date, or click any date below in the 5-year washing schedule.</p>
                     </div>
                 </div>
 
                 <div class="card-body p-4">
+
+                    <!-- Server-side Exact Duplicate Warning -->
+                    {% if duplicate_matches %}
+                    <div class="dup-box dup-exact mb-3" id="serverDupBox">
+                        <div class="d-flex align-items-start gap-2">
+                            <i class="fa fa-triangle-exclamation mt-1"></i>
+                            <div class="flex-grow-1">
+                                <div class="fw-bold">Duplicate Customer Found!</div>
+                                <div class="small mt-1">
+                                    Another service record for <strong>{{ form_data.name }}</strong> ({{ form_data.place }}) already exists.
+                                </div>
+                                <div class="d-flex flex-wrap gap-2 mt-2">
+                                    {% for m in duplicate_matches %}
+                                    <a href="{{ m.view_url }}" target="_blank" class="btn btn-sm dup-view-btn">
+                                        <i class="fa fa-eye me-1"></i> View Existing ({{ m.date }})
+                                    </a>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Live Inline Duplicate Warning -->
+                    <div id="liveDupWarning" class="d-none mb-3"></div>
+
                     <form method="POST" autocomplete="off">
                         {% csrf_token %}
+                        {% if duplicate_matches %}
+                            <input type="hidden" name="confirm_duplicate" value="1">
+                        {% endif %}
 
                         <div class="row g-3">
 
@@ -43,7 +72,7 @@
                                         type="text"
                                         id="customerNameInput"
                                         name="name"
-                                        value="{{ job.name }}"
+                                        value="{% if form_data %}{{ form_data.name }}{% else %}{{ job.name }}{% endif %}"
                                         class="form-control modern-input"
                                         placeholder="Type customer name..."
                                         autocomplete="off"
@@ -65,7 +94,7 @@
                                     type="text"
                                     id="placeInput"
                                     name="place"
-                                    value="{{ job.place }}"
+                                    value="{% if form_data %}{{ form_data.place }}{% else %}{{ job.place }}{% endif %}"
                                     class="form-control modern-input"
                                     placeholder="Place (editable)"
                                     required
@@ -81,7 +110,7 @@
                                     type="date"
                                     id="completionDateInput"
                                     name="date"
-                                    value="{{ job.date|date:'Y-m-d' }}"
+                                    value="{% if form_data %}{{ form_data.date }}{% else %}{{ job.date|date:'Y-m-d' }}{% endif %}"
                                     class="form-control modern-input"
                                     required
                                 >
@@ -101,7 +130,7 @@
                                     type="date"
                                     id="nextServiceDateInput"
                                     name="next_date"
-                                    value="{{ job.next_maintenance_date|date:'Y-m-d' }}"
+                                    value="{% if form_data %}{{ form_data.next_date }}{% else %}{{ job.next_maintenance_date|date:'Y-m-d' }}{% endif %}"
                                     class="form-control modern-input"
                                 >
                                 <small class="text-muted field-hint">
@@ -126,8 +155,12 @@
                         </div>
 
                         <div class="d-flex flex-column flex-sm-row gap-2 mt-4">
-                            <button type="submit" class="btn btn-save flex-grow-1">
-                                <i class="fa fa-check me-2"></i> Save Changes
+                            <button type="submit" class="btn btn-save flex-grow-1 {% if duplicate_matches %}btn-save-warning{% endif %}">
+                                {% if duplicate_matches %}
+                                    <i class="fa fa-triangle-exclamation me-2"></i> Save Anyway (Duplicate)
+                                {% else %}
+                                    <i class="fa fa-check me-2"></i> Save Changes
+                                {% endif %}
                             </button>
                             <a href="{% url 'service_list' %}" class="btn btn-cancel">
                                 Cancel
@@ -319,6 +352,13 @@
     background: #e2e8f0;
     color: #0f172a;
 }
+
+.dup-box { border-radius: 14px; padding: 13px 16px; font-size: 0.88rem; }
+.dup-exact { background: #fef2f2; border: 1.5px solid #ef4444; color: #991b1b; }
+.dup-same-name { background: #fffbeb; border: 1.5px solid #f59e0b; color: #92400e; }
+.dup-view-btn { background: #0f172a; color: #fff; border-radius: 8px; font-size: 0.78rem; font-weight: 600; padding: 4px 10px; }
+.dup-view-btn:hover { background: #1e293b; color: #fff; }
+.btn-save-warning { background: linear-gradient(135deg, #d97706, #b45309) !important; box-shadow: 0 8px 18px rgba(217, 119, 6, 0.3) !important; }
 </style>
 
 <script>
@@ -452,6 +492,80 @@ document.addEventListener("DOMContentLoaded", function () {
 
     completionDateInput.addEventListener("change", onCompletionDateChange);
     completionDateInput.addEventListener("input", onCompletionDateChange);
+
+    // -------- Real-time Duplicate Check (excluding current record) --------
+    const dupCheckUrl = "{% url 'check_service_duplicate' %}";
+    const excludeId = "{{ job.id }}";
+    const liveDupBox = document.getElementById("liveDupWarning");
+    const serverDupBox = document.getElementById("serverDupBox");
+    let dupTimer = null;
+
+    function runDuplicateCheck() {
+        const name = nameInput.value.trim();
+        const place = placeInput.value.trim();
+        if (serverDupBox) serverDupBox.classList.add("d-none");
+        if (!name) {
+            liveDupBox.classList.add("d-none");
+            liveDupBox.innerHTML = "";
+            return;
+        }
+        fetch(`${dupCheckUrl}?name=${encodeURIComponent(name)}&place=${encodeURIComponent(place)}&exclude_id=${encodeURIComponent(excludeId)}`, {
+            headers: { "X-Requested-With": "XMLHttpRequest" }
+        })
+            .then((res) => res.json())
+            .then((data) => {
+                if (!data || data.status === "none" || !data.matches.length) {
+                    liveDupBox.classList.add("d-none");
+                    liveDupBox.innerHTML = "";
+                    return;
+                }
+                const links = data.matches
+                    .map((m) => `<a href="${escapeHtml(m.view_url)}" target="_blank" class="btn btn-sm dup-view-btn"><i class="fa fa-eye me-1"></i>${escapeHtml(m.name)} (${escapeHtml(m.place)} &middot; ${escapeHtml(m.date)})</a>`)
+                    .join("");
+                if (data.status === "exact") {
+                    liveDupBox.className = "dup-box dup-exact mb-3";
+                    liveDupBox.innerHTML = `
+                        <div class="d-flex align-items-start gap-2">
+                            <i class="fa fa-triangle-exclamation mt-1"></i>
+                            <div class="flex-grow-1">
+                                <div class="fw-bold">Duplicate Alert: Already Exists!</div>
+                                <div class="small mt-1">Another service record for <strong>${escapeHtml(name)}</strong> in <strong>${escapeHtml(place)}</strong> already exists.</div>
+                                <div class="d-flex flex-wrap gap-2 mt-2">${links}</div>
+                            </div>
+                        </div>`;
+                } else {
+                    liveDupBox.className = "dup-box dup-same-name mb-3";
+                    liveDupBox.innerHTML = `
+                        <div class="d-flex align-items-start gap-2">
+                            <i class="fa fa-circle-info mt-1"></i>
+                            <div class="flex-grow-1">
+                                <div class="fw-bold">Similar Name Found in Another Place</div>
+                                <div class="small mt-1">Another record exists for <strong>${escapeHtml(name)}</strong>. Verify Place if different.</div>
+                                <div class="d-flex flex-wrap gap-2 mt-2">${links}</div>
+                            </div>
+                        </div>`;
+                }
+            })
+            .catch(() => {});
+    }
+
+    function scheduleDupCheck() {
+        const confirmInput = document.querySelector('input[name="confirm_duplicate"]');
+        if (confirmInput) confirmInput.remove();
+        clearTimeout(dupTimer);
+        dupTimer = setTimeout(runDuplicateCheck, 220);
+    }
+
+    nameInput.addEventListener("input", scheduleDupCheck);
+    placeInput.addEventListener("input", scheduleDupCheck);
+    nameInput.addEventListener("blur", scheduleDupCheck);
+    placeInput.addEventListener("blur", scheduleDupCheck);
+
+    const origSelectCustomer = selectCustomer;
+    selectCustomer = function (customer) {
+        origSelectCustomer(customer);
+        runDuplicateCheck();
+    };
 });
 </script>
 
