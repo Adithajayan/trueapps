@@ -1,0 +1,553 @@
+<!-- Reusable 5-Year Free Panel Washing Schedule Widget -->
+<div class="card border-0 shadow-sm s5-card" id="s5Widget"
+     data-job-id="{{ service.id }}"
+     data-toggle-url-template="{% url 'toggle_service_schedule' service.id 999 %}"
+     data-due-soon-days="{{ due_soon_days|default:15 }}"
+     data-csrf="{{ csrf_token }}">
+    <div class="card-body p-4">
+
+        <!-- Header -->
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
+            <div>
+                <h5 class="fw-bold mb-1 s5-title">
+                    <span class="s5-icon me-2"><i class="fa fa-solar-panel"></i></span>
+                    5-Year Free Panel Washing Schedule
+                </h5>
+                <p class="text-muted small mb-0">
+                    10 services (every 6 months) &mdash; <strong>Click any date card</strong> to mark Completed / Pending
+                </p>
+            </div>
+
+            <div class="s5-progress-badge" id="s5ProgressBadge">
+                <span id="s5DoneCount">{{ schedule.completed_count }}</span> / {{ schedule.total_count }} Completed
+                <span class="s5-pct" id="s5ProgressPct">{{ schedule.progress_percent }}%</span>
+            </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="s5-progress-track mb-3">
+            <div class="s5-progress-fill" id="s5ProgressFill" style="width: {{ schedule.progress_percent }}%;"></div>
+        </div>
+
+        <!-- Legend -->
+        <div class="s5-legend mb-3">
+            <span class="s5-legend-item"><span class="s5-dot dot-done"></span> Completed</span>
+            <span class="s5-legend-item"><span class="s5-dot dot-danger"></span> Overdue</span>
+            <span class="s5-legend-item"><span class="s5-dot dot-today"></span> Due Today</span>
+            <span class="s5-legend-item"><span class="s5-dot dot-warning"></span> Due &le; {{ due_soon_days|default:15 }} Days</span>
+            <span class="s5-legend-item"><span class="s5-dot dot-scheduled"></span> Upcoming</span>
+        </div>
+
+        <!-- 10-Date Interactive Grid -->
+        <div class="s5-grid" id="s5Grid">
+            {% for item in schedule.items %}
+            <button type="button"
+                    class="s5-slot state-{{ item.state }}{% if item.is_next %} is-next{% endif %}"
+                    data-num="{{ item.num }}"
+                    data-due-iso="{{ item.due_date_iso }}"
+                    data-is-done="{% if item.is_done %}1{% else %}0{% endif %}"
+                    title="Click to toggle Service #{{ item.num }} ({{ item.interval }})">
+                <div class="s5-slot-top">
+                    <span class="s5-num">#{{ item.num }} &middot; {{ item.interval }}</span>
+                    {% if item.is_next %}
+                        <span class="s5-next-tag">NEXT</span>
+                    {% elif item.is_done %}
+                        <span class="s5-check-icon"><i class="fa fa-check"></i></span>
+                    {% endif %}
+                </div>
+
+                <div class="s5-date">{{ item.due_date_display }}</div>
+
+                <div class="s5-status">
+                    <i class="fa {{ item.state_icon }}"></i>
+                    <span>
+                        {% if item.is_done and item.completed_on_display %}
+                            Done &middot; {{ item.completed_on_display }}
+                        {% else %}
+                            {{ item.state_label }}
+                        {% endif %}
+                    </span>
+                </div>
+            </button>
+            {% endfor %}
+        </div>
+
+    </div>
+</div>
+
+<!-- Toast notification -->
+<div id="s5Toast" class="s5-toast d-none" role="status" aria-live="polite"></div>
+
+<style>
+.s5-card {
+    border-radius: 20px;
+    background: #ffffff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+.s5-title {
+    display: flex;
+    align-items: center;
+    color: #0f172a;
+    font-size: 1.08rem;
+}
+
+.s5-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #0ea5e9, #0284c7);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.s5-progress-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #f1f5f9;
+    color: #0f172a;
+    border: 1px solid #e2e8f0;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 0.84rem;
+    font-weight: 700;
+}
+
+.s5-pct {
+    background: #10b981;
+    color: #ffffff;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+}
+
+.s5-progress-track {
+    width: 100%;
+    height: 9px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.s5-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+    border-radius: 999px;
+    transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.s5-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 18px;
+    padding: 8px 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+}
+
+.s5-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #475569;
+}
+
+.s5-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+.dot-done { background: #10b981; }
+.dot-danger { background: #dc2626; }
+.dot-today { background: #ea580c; }
+.dot-warning { background: #f59e0b; }
+.dot-scheduled { background: #94a3b8; }
+
+.s5-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+}
+
+@media (max-width: 1200px) {
+    .s5-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 992px) {
+    .s5-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 576px) {
+    .s5-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.s5-slot {
+    position: relative;
+    text-align: left;
+    border-radius: 15px;
+    padding: 13px 14px;
+    border: 2px solid #e2e8f0;
+    background: #f8fafc;
+    color: #0f172a;
+    cursor: pointer;
+    transition: transform 0.16s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    width: 100%;
+}
+
+.s5-slot:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 22px rgba(15, 23, 42, 0.1);
+}
+
+.s5-slot:active {
+    transform: scale(0.97);
+}
+
+.s5-slot.is-loading {
+    opacity: 0.65;
+    pointer-events: none;
+}
+
+.s5-slot-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+}
+
+.s5-num {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    opacity: 0.85;
+}
+
+.s5-next-tag {
+    font-size: 0.64rem;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: #0f172a;
+    color: #ffffff;
+    letter-spacing: 0.4px;
+}
+
+.s5-check-icon {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #059669;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.7rem;
+    font-weight: 800;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+.s5-date {
+    font-size: 1.02rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.s5-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.73rem;
+    font-weight: 700;
+}
+
+/* STATE COLORS */
+.s5-slot.state-done {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    border-color: #047857;
+    color: #ffffff;
+    box-shadow: 0 6px 16px rgba(16, 185, 129, 0.25);
+}
+
+.s5-slot.state-danger {
+    background: #fef2f2;
+    border-color: #ef4444;
+    color: #991b1b;
+}
+
+.s5-slot.state-danger .s5-next-tag {
+    background: #dc2626;
+}
+
+.s5-slot.state-today {
+    background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+    border-color: #ea580c;
+    color: #9a3412;
+    box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.18);
+}
+
+.s5-slot.state-today .s5-next-tag {
+    background: #ea580c;
+}
+
+.s5-slot.state-warning {
+    background: #fffbeb;
+    border-color: #f59e0b;
+    color: #92400e;
+}
+
+.s5-slot.state-warning .s5-next-tag {
+    background: #d97706;
+}
+
+.s5-slot.state-upcoming {
+    background: #f0f9ff;
+    border-color: #7dd3fc;
+    color: #0c4a6e;
+}
+
+.s5-slot.state-upcoming .s5-next-tag {
+    background: #0284c7;
+}
+
+.s5-slot.state-scheduled {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: #334155;
+}
+
+.s5-slot.is-next:not(.state-done) {
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+}
+
+.s5-toast {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 2000;
+    background: #0f172a;
+    color: #ffffff;
+    padding: 11px 18px;
+    border-radius: 12px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.3);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.s5-toast.toast-done {
+    background: #047857;
+}
+</style>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const widget = document.getElementById("s5Widget");
+    if (!widget) return;
+
+    const urlTemplate = widget.dataset.toggleUrlTemplate;
+    const csrfToken = widget.dataset.csrf;
+    const dueSoonDays = parseInt(widget.dataset.dueSoonDays || "15", 10);
+    const grid = document.getElementById("s5Grid");
+    const toast = document.getElementById("s5Toast");
+    let toastTimer = null;
+
+    function getCookie(name) {
+        const value = `; ${document.cookie}`;
+        const parts = value.split(`; ${name}=`);
+        if (parts.length === 2) return parts.pop().split(";").shift();
+        return "";
+    }
+
+    function showToast(msg, isDone) {
+        toast.textContent = msg;
+        toast.classList.remove("d-none", "toast-done");
+        if (isDone) toast.classList.add("toast-done");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.add("d-none"), 2600);
+    }
+
+    function formatDisplayDate(isoStr) {
+        if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return "Not set";
+        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        const [y, m, d] = isoStr.split("-").map((v) => parseInt(v, 10));
+        return `${String(d).padStart(2, "0")} ${months[m - 1]} ${y}`;
+    }
+
+    function addMonthsISO(isoStr, monthsToAdd) {
+        if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return "";
+        const [y, m, d] = isoStr.split("-").map((v) => parseInt(v, 10));
+        const total = y * 12 + (m - 1) + monthsToAdd;
+        const ty = Math.floor(total / 12);
+        const tm = (total % 12) + 1;
+        const lastDay = new Date(ty, tm, 0).getDate();
+        const td = Math.min(d, lastDay);
+        return `${ty}-${String(tm).padStart(2, "0")}-${String(td).padStart(2, "0")}`;
+    }
+
+    function computeLocalAlert(isoStr) {
+        if (!isoStr) return { state: "muted", label: "No next date", icon: "fa-calendar-minus" };
+        const [y, m, d] = isoStr.split("-").map((v) => parseInt(v, 10));
+        const target = new Date(y, m - 1, d);
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const diff = Math.round((target - today) / 86400000);
+        if (diff < 0) {
+            const ad = Math.abs(diff);
+            return { state: "danger", label: `${ad} ${ad === 1 ? "day" : "days"} overdue`, icon: "fa-triangle-exclamation" };
+        }
+        if (diff === 0) return { state: "today", label: "Service today!", icon: "fa-bell" };
+        if (diff === 1) return { state: "warning", label: "1 day to go", icon: "fa-clock" };
+        if (diff <= dueSoonDays) return { state: "warning", label: `${diff} days to go`, icon: "fa-clock" };
+        if (diff <= 45) return { state: "upcoming", label: `${diff} days to go`, icon: "fa-calendar-check" };
+        return { state: "scheduled", label: `${diff} days to go`, icon: "fa-calendar" };
+    }
+
+    function renderSlot(btn, item) {
+        btn.className = `s5-slot state-${item.state}${item.is_next ? " is-next" : ""}`;
+        btn.dataset.dueIso = item.due_date_iso || "";
+        btn.dataset.isDone = item.is_done ? "1" : "0";
+
+        let badgeHtml = "";
+        if (item.is_next) {
+            badgeHtml = `<span class="s5-next-tag">NEXT</span>`;
+        } else if (item.is_done) {
+            badgeHtml = `<span class="s5-check-icon"><i class="fa fa-check"></i></span>`;
+        }
+
+        const statusText = (item.is_done && item.completed_on_display)
+            ? `Done &middot; ${item.completed_on_display}`
+            : item.state_label;
+
+        btn.innerHTML = `
+            <div class="s5-slot-top">
+                <span class="s5-num">#${item.num} &middot; ${item.interval}</span>
+                ${badgeHtml}
+            </div>
+            <div class="s5-date">${item.due_date_display}</div>
+            <div class="s5-status">
+                <i class="fa ${item.state_icon}"></i>
+                <span>${statusText}</span>
+            </div>
+        `;
+    }
+
+    function syncExternalUI(data) {
+        const doneEl = document.getElementById("s5DoneCount");
+        const pctEl = document.getElementById("s5ProgressPct");
+        const fillEl = document.getElementById("s5ProgressFill");
+        if (doneEl) doneEl.textContent = data.completed_count;
+        if (pctEl) pctEl.textContent = `${data.progress_percent}%`;
+        if (fillEl) fillEl.style.width = `${data.progress_percent}%`;
+
+        // Sync view_service header elements if present
+        const nextValEl = document.getElementById("liveNextServiceDate");
+        if (nextValEl) nextValEl.textContent = data.next_service_display;
+
+        const alertEl = document.getElementById("liveHeaderAlert");
+        if (alertEl && data.alert) {
+            alertEl.className = `alert-pill alert-${data.alert.level}`;
+            alertEl.innerHTML = `<i class="fa ${data.alert.icon} me-1"></i> ${data.alert.label}`;
+        }
+
+        const statusEl = document.getElementById("liveHeaderStatus");
+        if (statusEl) {
+            if (data.all_done) {
+                statusEl.className = "status-pill status-completed";
+                statusEl.innerHTML = `<i class="fa fa-trophy me-1"></i> 5-Yr Complete`;
+            } else {
+                statusEl.className = "status-pill status-pending";
+                statusEl.innerHTML = `<i class="fa fa-solar-panel me-1"></i> ${data.completed_count} / ${data.total_count} Done`;
+            }
+        }
+
+        // Sync edit_service next_date input if present
+        const nextInput = document.getElementById("nextServiceDateInput");
+        if (nextInput && data.next_service_iso !== undefined) {
+            nextInput.value = data.next_service_iso || "";
+        }
+    }
+
+    grid.addEventListener("click", function (e) {
+        const btn = e.target.closest(".s5-slot");
+        if (!btn) return;
+        const num = btn.dataset.num;
+        const url = urlTemplate.replace("999", num);
+        const token = getCookie("csrftoken") || csrfToken;
+
+        btn.classList.add("is-loading");
+
+        fetch(url, {
+            method: "POST",
+            headers: {
+                "X-CSRFToken": token,
+                "X-Requested-With": "XMLHttpRequest",
+            },
+        })
+            .then((res) => res.json())
+            .then((data) => {
+                if (!data.ok) {
+                    showToast("Could not update service status", false);
+                    return;
+                }
+                data.items.forEach((item) => {
+                    const slotBtn = grid.querySelector(`.s5-slot[data-num="${item.num}"]`);
+                    if (slotBtn) renderSlot(slotBtn, item);
+                });
+                syncExternalUI(data);
+                if (data.toggled_done) {
+                    showToast(`✓ Service #${data.toggled_num} marked as Completed (${data.completed_count}/${data.total_count})`, true);
+                } else {
+                    showToast(`↺ Service #${data.toggled_num} moved back to Pending (${data.completed_count}/${data.total_count})`, false);
+                }
+            })
+            .catch(() => {
+                showToast("Network error while updating schedule", false);
+            })
+            .finally(() => {
+                btn.classList.remove("is-loading");
+            });
+    });
+
+    // Expose live date preview helper for edit_service.html when Completion Date changes
+    window.refreshScheduleDatesFromBase = function (baseIsoDate) {
+        if (!baseIsoDate || !/^\d{4}-\d{2}-\d{2}$/.test(baseIsoDate)) return;
+        let firstPendingIso = "";
+        grid.querySelectorAll(".s5-slot").forEach((btn) => {
+            const num = parseInt(btn.dataset.num, 10);
+            const newIso = addMonthsISO(baseIsoDate, num * 6);
+            btn.dataset.dueIso = newIso;
+            const dateEl = btn.querySelector(".s5-date");
+            if (dateEl) dateEl.textContent = formatDisplayDate(newIso);
+
+            if (btn.dataset.isDone !== "1") {
+                if (!firstPendingIso) firstPendingIso = newIso;
+                const info = computeLocalAlert(newIso);
+                btn.className = `s5-slot state-${info.state}${firstPendingIso === newIso ? " is-next" : ""}`;
+                const statusEl = btn.querySelector(".s5-status");
+                if (statusEl) {
+                    statusEl.innerHTML = `<i class="fa ${info.icon}"></i> <span>${info.label}</span>`;
+                }
+            }
+        });
+        const nextInput = document.getElementById("nextServiceDateInput");
+        if (nextInput && firstPendingIso) {
+            nextInput.value = firstPendingIso;
+        }
+    };
+});
+</script>

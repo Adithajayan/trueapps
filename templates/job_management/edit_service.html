@@ -8,19 +8,22 @@
         <a href="{% url 'service_list' %}" class="btn btn-back">
             <i class="fa fa-arrow-left me-1"></i> Back to List
         </a>
+        <a href="{% url 'view_service' job.id %}" class="btn btn-outline-dark btn-sm rounded-pill px-3 fw-semibold">
+            <i class="fa fa-eye me-1"></i> View Page
+        </a>
     </div>
 
     <div class="row justify-content-center">
-        <div class="col-12 col-md-10 col-lg-8">
+        <div class="col-12 col-xl-10">
 
-            <div class="card form-card border-0 shadow-lg">
+            <div class="card form-card border-0 shadow-lg mb-4">
                 <div class="form-card-header">
                     <div class="header-icon edit-icon">
                         <i class="fa fa-pen-to-square"></i>
                     </div>
                     <div>
                         <h4 class="fw-bold mb-0">Edit Service Call</h4>
-                        <p class="mb-0 header-sub">Update customer details, completion date, or next service schedule.</p>
+                        <p class="mb-0 header-sub">Update customer details, completion date, or click any date below in the 5-year washing schedule.</p>
                     </div>
                 </div>
 
@@ -88,10 +91,10 @@
                             <div class="col-12 col-md-6">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <label for="nextServiceDateInput" class="form-label field-label mb-0">
-                                        <i class="fa fa-calendar-plus me-1 text-warning"></i> Next Service Date
+                                        <i class="fa fa-calendar-plus me-1 text-warning"></i> Next Pending Service Date
                                     </label>
                                     <span class="auto-badge d-none" id="autoDateBadge">
-                                        <i class="fa fa-wand-magic-sparkles me-1"></i>+6 months
+                                        <i class="fa fa-wand-magic-sparkles me-1"></i>Synced
                                     </span>
                                 </div>
                                 <input
@@ -102,7 +105,7 @@
                                     class="form-control modern-input"
                                 >
                                 <small class="text-muted field-hint">
-                                    Changing Completion Date auto-sets this to +6 months (editable)
+                                    Auto-updates when Completion Date changes or a 5-year date is toggled below
                                 </small>
                             </div>
 
@@ -117,14 +120,14 @@
                                     rows="3"
                                     class="form-control modern-input"
                                     placeholder="Work completed, remarks, or items serviced..."
-                                >{{ job.maintenance_details }}</textarea>
+                                >{{ clean_details }}</textarea>
                             </div>
 
                         </div>
 
                         <div class="d-flex flex-column flex-sm-row gap-2 mt-4">
                             <button type="submit" class="btn btn-save flex-grow-1">
-                                <i class="fa fa-check me-2"></i> Update Service
+                                <i class="fa fa-check me-2"></i> Save Changes
                             </button>
                             <a href="{% url 'service_list' %}" class="btn btn-cancel">
                                 Cancel
@@ -134,6 +137,9 @@
                     </form>
                 </div>
             </div>
+
+            <!-- SAME 5-YEAR INTERACTIVE SCHEDULE SECTION -->
+            {% include "job_management/_service_schedule_widget.html" %}
 
         </div>
     </div>
@@ -154,13 +160,11 @@
     font-size: 0.875rem;
     font-weight: 600;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
-    transition: all 0.2s ease;
 }
 
 .btn-back:hover {
     background: #f1f5f9;
     color: #0f172a;
-    transform: translateX(-2px);
 }
 
 .form-card {
@@ -232,9 +236,7 @@
     border-color: #10b981;
 }
 
-.autocomplete-wrapper {
-    position: relative;
-}
+.autocomplete-wrapper { position: relative; }
 
 .input-spinner {
     position: absolute;
@@ -269,45 +271,13 @@
     padding: 10px 12px;
     border-radius: 10px;
     cursor: pointer;
-    transition: background 0.15s ease;
 }
 
-.suggestion-item:hover,
-.suggestion-item.active {
-    background: #eff6ff;
-}
-
-.suggestion-name {
-    font-weight: 600;
-    font-size: 0.92rem;
-    color: #0f172a;
-}
-
-.suggestion-name mark {
-    background: #fef08a;
-    color: #0f172a;
-    padding: 0 2px;
-    border-radius: 3px;
-}
-
-.suggestion-place {
-    font-size: 0.78rem;
-    color: #64748b;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 180px;
-}
-
-.suggestion-empty {
-    padding: 12px 14px;
-    font-size: 0.85rem;
-    color: #64748b;
-    text-align: center;
-}
+.suggestion-item:hover, .suggestion-item.active { background: #eff6ff; }
+.suggestion-name { font-weight: 600; font-size: 0.92rem; color: #0f172a; }
+.suggestion-name mark { background: #fef08a; color: #0f172a; padding: 0 2px; border-radius: 3px; }
+.suggestion-place { font-size: 0.78rem; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+.suggestion-empty { padding: 12px 14px; font-size: 0.85rem; color: #64748b; text-align: center; }
 
 .auto-badge {
     font-size: 0.72rem;
@@ -328,13 +298,11 @@
     font-weight: 600;
     font-size: 0.96rem;
     box-shadow: 0 8px 18px rgba(16, 185, 129, 0.28);
-    transition: all 0.2s ease;
 }
 
 .btn-save:hover {
     background: linear-gradient(135deg, #059669, #047857);
     color: #ffffff;
-    transform: translateY(-1px);
 }
 
 .btn-cancel {
@@ -383,17 +351,12 @@ document.addEventListener("DOMContentLoaded", function () {
         if (idx === -1) return escapeHtml(safeText);
         return (
             escapeHtml(safeText.slice(0, idx)) +
-            "<mark>" +
-            escapeHtml(safeText.slice(idx, idx + q.length)) +
-            "</mark>" +
+            "<mark>" + escapeHtml(safeText.slice(idx, idx + q.length)) + "</mark>" +
             escapeHtml(safeText.slice(idx + q.length))
         );
     }
 
-    function hideDropdown() {
-        dropdown.classList.add("d-none");
-        activeIndex = -1;
-    }
+    function hideDropdown() { dropdown.classList.add("d-none"); activeIndex = -1; }
 
     function selectCustomer(customer) {
         nameInput.value = customer.name || "";
@@ -407,40 +370,32 @@ document.addEventListener("DOMContentLoaded", function () {
     function renderSuggestions(items, query) {
         currentResults = items;
         activeIndex = -1;
-
         if (!items.length) {
             dropdown.innerHTML = `<div class="suggestion-empty">No existing customer matches "<strong>${escapeHtml(query)}</strong>"</div>`;
             dropdown.classList.remove("d-none");
             return;
         }
-
-        dropdown.innerHTML = items
-            .map((item, idx) => {
-                const placeHtml = item.place
-                    ? `<span class="suggestion-place" title="${escapeHtml(item.place)}"><i class="fa fa-location-dot text-danger"></i> ${escapeHtml(item.place)}</span>`
-                    : `<span class="suggestion-place text-muted">No place</span>`;
-                return `
-                    <div class="suggestion-item" data-index="${idx}" role="option">
-                        <div class="d-flex align-items-center gap-2 min-w-0">
-                            <i class="fa fa-user text-primary opacity-75"></i>
-                            <span class="suggestion-name">${highlightMatch(item.name, query)}</span>
-                        </div>
-                        ${placeHtml}
+        dropdown.innerHTML = items.map((item, idx) => {
+            const placeHtml = item.place
+                ? `<span class="suggestion-place"><i class="fa fa-location-dot text-danger"></i> ${escapeHtml(item.place)}</span>`
+                : `<span class="suggestion-place text-muted">No place</span>`;
+            return `
+                <div class="suggestion-item" data-index="${idx}" role="option">
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <i class="fa fa-user text-primary opacity-75"></i>
+                        <span class="suggestion-name">${highlightMatch(item.name, query)}</span>
                     </div>
-                `;
-            })
-            .join("");
+                    ${placeHtml}
+                </div>`;
+        }).join("");
 
         dropdown.querySelectorAll(".suggestion-item").forEach((el) => {
             el.addEventListener("mousedown", function (e) {
                 e.preventDefault();
                 const idx = parseInt(this.dataset.index, 10);
-                if (!Number.isNaN(idx) && currentResults[idx]) {
-                    selectCustomer(currentResults[idx]);
-                }
+                if (!Number.isNaN(idx) && currentResults[idx]) selectCustomer(currentResults[idx]);
             });
         });
-
         dropdown.classList.remove("d-none");
     }
 
@@ -448,48 +403,31 @@ document.addEventListener("DOMContentLoaded", function () {
         if (activeController) activeController.abort();
         activeController = new AbortController();
         spinner.classList.remove("d-none");
-
         fetch(`${searchUrl}?q=${encodeURIComponent(query)}`, {
             signal: activeController.signal,
             headers: { "X-Requested-With": "XMLHttpRequest" }
         })
             .then((res) => res.json())
             .then((data) => renderSuggestions(Array.isArray(data) ? data : [], query))
-            .catch((err) => {
-                if (err.name !== "AbortError") hideDropdown();
-            })
+            .catch((err) => { if (err.name !== "AbortError") hideDropdown(); })
             .finally(() => spinner.classList.add("d-none"));
     }
 
     nameInput.addEventListener("input", function () {
         const query = this.value.trim();
         clearTimeout(debounceTimer);
-        if (!query) {
-            hideDropdown();
-            return;
-        }
+        if (!query) { hideDropdown(); return; }
         debounceTimer = setTimeout(() => fetchCustomers(query), 150);
     });
 
     nameInput.addEventListener("keydown", function (e) {
         if (dropdown.classList.contains("d-none") || !currentResults.length) return;
         const items = dropdown.querySelectorAll(".suggestion-item");
-        if (e.key === "ArrowDown") {
-            e.preventDefault();
-            activeIndex = (activeIndex + 1) % items.length;
-        } else if (e.key === "ArrowUp") {
-            e.preventDefault();
-            activeIndex = (activeIndex - 1 + items.length) % items.length;
-        } else if (e.key === "Enter" && activeIndex >= 0) {
-            e.preventDefault();
-            selectCustomer(currentResults[activeIndex]);
-            return;
-        } else if (e.key === "Escape") {
-            hideDropdown();
-            return;
-        } else {
-            return;
-        }
+        if (e.key === "ArrowDown") { e.preventDefault(); activeIndex = (activeIndex + 1) % items.length; }
+        else if (e.key === "ArrowUp") { e.preventDefault(); activeIndex = (activeIndex - 1 + items.length) % items.length; }
+        else if (e.key === "Enter" && activeIndex >= 0) { e.preventDefault(); selectCustomer(currentResults[activeIndex]); return; }
+        else if (e.key === "Escape") { hideDropdown(); return; }
+        else return;
         items.forEach((el, idx) => el.classList.toggle("active", idx === activeIndex));
         if (items[activeIndex]) items[activeIndex].scrollIntoView({ block: "nearest" });
     });
@@ -498,36 +436,22 @@ document.addEventListener("DOMContentLoaded", function () {
         if (!e.target.closest(".autocomplete-wrapper")) hideDropdown();
     });
 
-    function addSixMonths(isoDateStr) {
-        if (!isoDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoDateStr)) return "";
-        const [yearStr, monthStr, dayStr] = isoDateStr.split("-");
-        const year = parseInt(yearStr, 10);
-        const month = parseInt(monthStr, 10);
-        const day = parseInt(dayStr, 10);
-
-        const targetTotalMonths = year * 12 + (month - 1) + 6;
-        const targetYear = Math.floor(targetTotalMonths / 12);
-        const targetMonth = (targetTotalMonths % 12) + 1;
-        const lastDayOfTargetMonth = new Date(targetYear, targetMonth, 0).getDate();
-        const targetDay = Math.min(day, lastDayOfTargetMonth);
-
-        return `${targetYear}-${String(targetMonth).padStart(2, "0")}-${String(targetDay).padStart(2, "0")}`;
-    }
-
-    function updateNextServiceDate() {
-        const nextDate = addSixMonths(completionDateInput.value);
-        if (nextDate) {
-            nextServiceDateInput.value = nextDate;
+    function onCompletionDateChange() {
+        const val = completionDateInput.value;
+        if (!val) {
+            autoDateBadge.classList.add("d-none");
+            return;
+        }
+        if (typeof window.refreshScheduleDatesFromBase === "function") {
+            window.refreshScheduleDatesFromBase(val);
             autoDateBadge.classList.remove("d-none");
             nextServiceDateInput.classList.add("place-filled");
             setTimeout(() => nextServiceDateInput.classList.remove("place-filled"), 1000);
-        } else {
-            autoDateBadge.classList.add("d-none");
         }
     }
 
-    completionDateInput.addEventListener("change", updateNextServiceDate);
-    completionDateInput.addEventListener("input", updateNextServiceDate);
+    completionDateInput.addEventListener("change", onCompletionDateChange);
+    completionDateInput.addEventListener("input", onCompletionDateChange);
 });
 </script>
 

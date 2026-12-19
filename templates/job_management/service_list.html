@@ -10,10 +10,12 @@
                 <i class="fa fa-arrow-left me-1"></i> Back
             </a>
             <h3 class="fw-bold mb-0 page-title">
-                <span class="title-icon me-2"><i class="fa fa-screwdriver-wrench"></i></span>
+                <span class="title-icon me-2"><i class="fa fa-solar-panel"></i></span>
                 Service Calls
             </h3>
-            <p class="text-muted small mb-0 mt-1">Track completions, upcoming 6-month services, and due warnings</p>
+            <p class="text-muted small mb-0 mt-1">
+                5-year free panel washing tracker &bull; Alerts appear <strong>{{ due_soon_days }} days</strong> before due date
+            </p>
         </div>
 
         <a href="{% url 'add_service' %}" class="btn btn-add-service">
@@ -28,7 +30,17 @@
                 <div class="stat-icon"><i class="fa fa-list-check"></i></div>
                 <div>
                     <div class="stat-number">{{ total_count }}</div>
-                    <div class="stat-label">Total Services</div>
+                    <div class="stat-label">Total Customers</div>
+                </div>
+            </a>
+        </div>
+
+        <div class="col-6 col-xl-3">
+            <a href="{% url 'service_list' %}?alert=due_soon" class="stat-card stat-soon {% if alert_filter == 'due_soon' %}active-stat{% endif %}">
+                <div class="stat-icon"><i class="fa fa-bell"></i></div>
+                <div>
+                    <div class="stat-number">{{ due_soon_count }}</div>
+                    <div class="stat-label">Due Within {{ due_soon_days }} Days</div>
                 </div>
             </a>
         </div>
@@ -44,18 +56,8 @@
         </div>
 
         <div class="col-6 col-xl-3">
-            <a href="{% url 'service_list' %}?alert=due_soon" class="stat-card stat-soon {% if alert_filter == 'due_soon' %}active-stat{% endif %}">
-                <div class="stat-icon"><i class="fa fa-clock"></i></div>
-                <div>
-                    <div class="stat-number">{{ due_soon_count }}</div>
-                    <div class="stat-label">Due Within 7 Days</div>
-                </div>
-            </a>
-        </div>
-
-        <div class="col-6 col-xl-3">
             <a href="{% url 'service_list' %}?status=COMPLETED" class="stat-card stat-done {% if status == 'COMPLETED' %}active-stat{% endif %}">
-                <div class="stat-icon"><i class="fa fa-circle-check"></i></div>
+                <div class="stat-icon"><i class="fa fa-trophy"></i></div>
                 <div>
                     <div class="stat-number">{{ completed_count }}</div>
                     <div class="stat-label">Completed</div>
@@ -64,39 +66,68 @@
         </div>
     </div>
 
-    <!-- ================= URGENT WARNING BANNER ================= -->
-    {% if urgent_services %}
-    <div class="warning-strip mb-4">
-        <div class="d-flex align-items-start gap-3 flex-wrap justify-content-between">
-            <div class="d-flex align-items-center gap-2">
-                <span class="warning-pulse-icon">
-                    <i class="fa fa-bell"></i>
-                </span>
+    <!-- ================= SPLIT NOTIFICATIONS PANEL ================= -->
+    {% if due_soon_services or overdue_services %}
+    <div class="alerts-panel mb-4">
+
+        <!-- DUE SOON (0..15 DAYS) — ALWAYS VISIBLE FIRST -->
+        {% if due_soon_services %}
+        <div class="alert-row alert-row-soon {% if overdue_services %}mb-3 pb-3 border-bottom border-warning-subtle{% endif %}">
+            <div class="alert-row-head">
+                <span class="pulse-badge pulse-amber"><i class="fa fa-bell"></i></span>
                 <div>
-                    <div class="warning-title">Service Warnings</div>
-                    <div class="warning-sub">
-                        {% if overdue_count > 0 %}
-                            <strong>{{ overdue_count }}</strong> overdue
-                        {% endif %}
-                        {% if overdue_count > 0 and due_soon_count > 0 %} &bull; {% endif %}
-                        {% if due_soon_count > 0 %}
-                            <strong>{{ due_soon_count }}</strong> due within 7 days
-                        {% endif %}
-                    </div>
+                    <div class="alert-row-title text-amber-dark">Due Within {{ due_soon_days }} Days</div>
+                    <div class="alert-row-sub">{{ due_soon_count }} customer{{ due_soon_count|pluralize }} upcoming</div>
                 </div>
             </div>
 
             <div class="d-flex flex-wrap gap-2">
-                {% for u in urgent_services %}
-                <a href="{% url 'view_service' u.id %}" class="urgent-chip chip-{{ u.alert.level }}">
+                {% for u in due_soon_services %}
+                <a href="{% url 'view_service' u.id %}" class="urgent-chip chip-{{ u.alert.level }}" title="Open 5-year schedule">
                     <i class="fa {{ u.alert.icon }}"></i>
                     <span class="chip-name">{{ u.name }}</span>
                     <span class="chip-divider">&middot;</span>
-                    <span class="chip-label">{{ u.alert.label }}</span>
+                    <span>{{ u.alert.label }}</span>
                 </a>
                 {% endfor %}
+                {% if due_soon_extra > 0 %}
+                <a href="{% url 'service_list' %}?alert=due_soon" class="urgent-chip chip-more-amber">
+                    +{{ due_soon_extra }} more &rarr;
+                </a>
+                {% endif %}
             </div>
         </div>
+        {% endif %}
+
+        <!-- OVERDUE -->
+        {% if overdue_services %}
+        <div class="alert-row alert-row-overdue">
+            <div class="alert-row-head">
+                <span class="pulse-badge pulse-red"><i class="fa fa-triangle-exclamation"></i></span>
+                <div>
+                    <div class="alert-row-title text-red-dark">Overdue Services</div>
+                    <div class="alert-row-sub">{{ overdue_count }} customer{{ overdue_count|pluralize }} past due date</div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+                {% for u in overdue_services %}
+                <a href="{% url 'view_service' u.id %}" class="urgent-chip chip-danger" title="Open 5-year schedule">
+                    <i class="fa fa-triangle-exclamation"></i>
+                    <span class="chip-name">{{ u.name }}</span>
+                    <span class="chip-divider">&middot;</span>
+                    <span>{{ u.alert.label }}</span>
+                </a>
+                {% endfor %}
+                {% if overdue_extra > 0 %}
+                <a href="{% url 'service_list' %}?alert=overdue" class="urgent-chip chip-more-red">
+                    +{{ overdue_extra }} more &rarr;
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
     </div>
     {% endif %}
 
@@ -105,7 +136,6 @@
         <div class="card-body p-3">
             <div class="row g-2 align-items-end">
 
-                <!-- SEARCH -->
                 <div class="col-12 col-md-5 col-lg-4">
                     <label class="form-label filter-label">Search</label>
                     <div class="search-input-wrap">
@@ -120,7 +150,6 @@
                     </div>
                 </div>
 
-                <!-- MONTH -->
                 <div class="col-6 col-md-3 col-lg-2">
                     <label class="form-label filter-label">Month</label>
                     <select name="month" class="form-select filter-input">
@@ -140,28 +169,25 @@
                     </select>
                 </div>
 
-                <!-- STATUS -->
                 <div class="col-6 col-md-4 col-lg-2">
                     <label class="form-label filter-label">Status</label>
                     <select name="status" class="form-select filter-input">
                         <option value="">All Status</option>
-                        <option value="PENDING" {% if status == "PENDING" %}selected{% endif %}>Pending</option>
+                        <option value="PENDING" {% if status == "PENDING" %}selected{% endif %}>Active</option>
                         <option value="COMPLETED" {% if status == "COMPLETED" %}selected{% endif %}>Completed</option>
                     </select>
                 </div>
 
-                <!-- ALERT FILTER -->
                 <div class="col-12 col-md-6 col-lg-2">
                     <label class="form-label filter-label">Alert</label>
                     <select name="alert" class="form-select filter-input">
                         <option value="">All Alerts</option>
+                        <option value="due_soon" {% if alert_filter == "due_soon" %}selected{% endif %}>Due Soon (&le; {{ due_soon_days }}d)</option>
                         <option value="overdue" {% if alert_filter == "overdue" %}selected{% endif %}>Overdue</option>
-                        <option value="due_soon" {% if alert_filter == "due_soon" %}selected{% endif %}>Due Soon (7 days)</option>
-                        <option value="upcoming" {% if alert_filter == "upcoming" %}selected{% endif %}>Upcoming (8+ days)</option>
+                        <option value="upcoming" {% if alert_filter == "upcoming" %}selected{% endif %}>Upcoming (&gt; {{ due_soon_days }}d)</option>
                     </select>
                 </div>
 
-                <!-- BUTTONS -->
                 <div class="col-12 col-md-6 col-lg-2 d-flex gap-2">
                     <button type="submit" class="btn btn-filter flex-grow-1">
                         <i class="fa fa-filter me-1"></i> Filter
@@ -187,27 +213,27 @@
                         <th>Place</th>
                         <th>Completion Date</th>
                         <th>Next Service</th>
+                        <th>5-Yr Progress</th>
                         <th>Service Alert</th>
-                        <th>Status</th>
-                        <th class="text-center" style="width: 170px;">Actions</th>
+                        <th class="text-center" style="width: 138px;">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for job in services %}
-                    <tr class="svc-row {% if job.alert and job.alert.level == 'danger' %}row-danger{% elif job.alert and job.alert.level == 'today' %}row-today{% elif job.alert and job.alert.level == 'warning' %}row-warning{% endif %}">
+                    <tr class="svc-row {% if job.alert.level == 'danger' %}row-danger{% elif job.alert.level == 'today' %}row-today{% elif job.alert.level == 'warning' %}row-warning{% elif job.alert.level == 'done' %}row-done{% endif %}">
 
                         <!-- CUSTOMER -->
                         <td>
                             <div class="d-flex align-items-center gap-2">
-                                <div class="cust-avatar {% if job.alert and job.alert.level == 'danger' %}av-danger{% elif job.alert and job.alert.level == 'warning' or job.alert and job.alert.level == 'today' %}av-warning{% elif job.status == 'COMPLETED' %}av-done{% endif %}">
+                                <div class="cust-avatar {% if job.alert.level == 'danger' %}av-danger{% elif job.alert.level == 'warning' or job.alert.level == 'today' %}av-warning{% elif job.alert.level == 'done' %}av-done{% endif %}">
                                     {{ job.name|slice:":1"|upper }}
                                 </div>
                                 <div>
                                     <a href="{% url 'view_service' job.id %}" class="cust-name-link">
                                         {{ job.name }}
                                     </a>
-                                    {% if job.maintenance_details %}
-                                        <div class="cust-sub">{{ job.maintenance_details|truncatechars:35 }}</div>
+                                    {% if job.clean_details %}
+                                        <div class="cust-sub">{{ job.clean_details|truncatechars:35 }}</div>
                                     {% endif %}
                                 </div>
                             </div>
@@ -226,50 +252,52 @@
                             <span class="date-text">{{ job.date|date:"d M Y" }}</span>
                         </td>
 
-                        <!-- NEXT SERVICE DATE -->
+                        <!-- NEXT SERVICE -->
                         <td>
-                            {% if job.next_maintenance_date %}
-                                <span class="date-text fw-semibold {% if job.alert and job.alert.level == 'danger' %}text-danger{% elif job.alert and job.alert.level == 'today' %}text-warning-emphasis{% endif %}">
+                            {% if job.schedule.all_done %}
+                                <span class="text-success fw-semibold small"><i class="fa fa-check-double me-1"></i>All 10 Done</span>
+                            {% elif job.schedule.completed_count > 0 and job.schedule.next_item %}
+                                <div class="date-text fw-bold {% if job.alert.level == 'danger' %}text-danger{% elif job.alert.level == 'today' or job.alert.level == 'warning' %}text-warning-emphasis{% endif %}">
+                                    {{ job.schedule.next_item.due_date_display }}
+                                </div>
+                                <div class="next-meta">Service #{{ job.schedule.next_item.num }} &middot; {{ job.schedule.next_item.interval }}</div>
+                            {% elif job.next_maintenance_date %}
+                                <div class="date-text fw-bold {% if job.alert.level == 'danger' %}text-danger{% elif job.alert.level == 'today' or job.alert.level == 'warning' %}text-warning-emphasis{% endif %}">
                                     {{ job.next_maintenance_date|date:"d M Y" }}
-                                </span>
+                                </div>
+                                <div class="next-meta">Service #1 &middot; 6 Months</div>
                             {% else %}
                                 <span class="text-muted small">Not set</span>
                             {% endif %}
                         </td>
 
-                        <!-- SERVICE ALERT / COUNTDOWN -->
+                        <!-- 5-YEAR 10-DOT PROGRESS TRACKER -->
                         <td>
-                            {% if job.alert %}
-                                <span class="svc-pill svc-pill-{{ job.alert.level }}">
-                                    <i class="fa {{ job.alert.icon }}"></i>
-                                    {{ job.alert.label }}
-                                </span>
-                            {% else %}
-                                <span class="svc-pill svc-pill-done">
-                                    <i class="fa fa-check-double"></i> Done
-                                </span>
-                            {% endif %}
+                            <a href="{% url 'view_service' job.id %}" class="mini-progress-link" title="Click to open 5-year washing dates">
+                                <div class="mini-dots">
+                                    {% for s in job.schedule.items %}
+                                        <span class="mini-dot dot-{{ s.state }}" title="#{{ s.num }} ({{ s.due_date_display }}): {{ s.state_label }}"></span>
+                                    {% endfor %}
+                                </div>
+                                <span class="mini-count">{{ job.schedule.completed_count }}/10</span>
+                            </a>
                         </td>
 
-                        <!-- STATUS -->
+                        <!-- ALERT / STATUS -->
                         <td>
-                            {% if job.status == "COMPLETED" %}
-                                <span class="status-badge badge-completed">Completed</span>
-                            {% else %}
-                                <span class="status-badge badge-pending">Pending</span>
-                            {% endif %}
+                            <span class="svc-pill svc-pill-{{ job.alert.level }}">
+                                <i class="fa {{ job.alert.icon }}"></i>
+                                {{ job.alert.label }}
+                            </span>
                         </td>
 
                         <!-- ACTIONS -->
                         <td class="text-center">
                             <div class="svc-actions">
-                                <a href="{% url 'view_service' job.id %}" class="svc-act-btn act-view" title="View Details">
+                                <a href="{% url 'view_service' job.id %}" class="svc-act-btn act-view" title="View 5-Year Schedule">
                                     <i class="fa fa-eye"></i>
                                 </a>
-                                <a href="{% url 'toggle_status' job.id %}" class="svc-act-btn {% if job.status == 'COMPLETED' %}act-undo{% else %}act-done{% endif %}" title="{% if job.status == 'COMPLETED' %}Mark Pending{% else %}Mark Completed{% endif %}">
-                                    <i class="fa {% if job.status == 'COMPLETED' %}fa-rotate-left{% else %}fa-check{% endif %}"></i>
-                                </a>
-                                <a href="{% url 'edit_service' job.id %}" class="svc-act-btn act-edit" title="Edit">
+                                <a href="{% url 'edit_service' job.id %}" class="svc-act-btn act-edit" title="Edit Service & Schedule">
                                     <i class="fa fa-pen"></i>
                                 </a>
                                 <a href="{% url 'delete_service' job.id %}" class="svc-act-btn act-delete" title="Delete">
@@ -284,14 +312,14 @@
                         <td colspan="7" class="text-center py-5">
                             <div class="empty-state">
                                 <div class="empty-icon mb-3">
-                                    <i class="fa fa-screwdriver-wrench"></i>
+                                    <i class="fa fa-solar-panel"></i>
                                 </div>
                                 <h6 class="fw-bold text-dark mb-1">No service records found</h6>
                                 <p class="text-muted small mb-3">
                                     {% if has_filters %}
                                         Try clearing your search or filters.
                                     {% else %}
-                                        Add your first service call to start tracking schedules & alerts.
+                                        Add your first service call to generate a 5-year panel washing schedule.
                                     {% endif %}
                                 </p>
                                 {% if has_filters %}
@@ -322,15 +350,15 @@
 }
 
 .title-icon {
-    width: 38px;
-    height: 38px;
+    width: 40px;
+    height: 40px;
     border-radius: 12px;
     background: linear-gradient(135deg, #0f172a, #1e293b);
-    color: #34d399;
+    color: #38bdf8;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 1rem;
+    font-size: 1.05rem;
     box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
 }
 
@@ -342,13 +370,9 @@
     padding: 5px 14px;
     font-size: 0.82rem;
     font-weight: 600;
-    transition: all 0.2s ease;
 }
 
-.btn-back:hover {
-    background: #f1f5f9;
-    color: #0f172a;
-}
+.btn-back:hover { background: #f1f5f9; color: #0f172a; }
 
 .btn-add-service {
     background: linear-gradient(135deg, #10b981, #059669);
@@ -359,7 +383,6 @@
     font-weight: 600;
     font-size: 0.92rem;
     box-shadow: 0 8px 18px rgba(16, 185, 129, 0.28);
-    transition: all 0.2s ease;
 }
 
 .btn-add-service:hover {
@@ -407,62 +430,67 @@
 }
 
 .stat-total .stat-icon { background: #eff6ff; color: #2563eb; }
-.stat-overdue .stat-icon { background: #fef2f2; color: #dc2626; }
 .stat-soon .stat-icon { background: #fffbeb; color: #d97706; }
+.stat-overdue .stat-icon { background: #fef2f2; color: #dc2626; }
 .stat-done .stat-icon { background: #ecfdf5; color: #059669; }
 
-.stat-number {
-    font-size: 1.45rem;
-    font-weight: 800;
-    line-height: 1.1;
+.stat-number { font-size: 1.45rem; font-weight: 800; line-height: 1.1; }
+.stat-label { font-size: 0.78rem; font-weight: 600; color: #64748b; margin-top: 2px; }
+
+/* SPLIT NOTIFICATIONS PANEL */
+.alerts-panel {
+    background: #ffffff;
+    border: 1.5px solid #fde68a;
+    border-radius: 18px;
+    padding: 16px 20px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
 }
 
-.stat-label {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: #64748b;
-    margin-top: 2px;
+.alert-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 20px;
 }
 
-/* WARNING STRIP */
-.warning-strip {
-    background: linear-gradient(135deg, #fff7ed 0%, #fef2f2 100%);
-    border: 1.5px solid #fed7aa;
-    border-left: 5px solid #ea580c;
-    border-radius: 16px;
-    padding: 14px 18px;
-    box-shadow: 0 4px 16px rgba(234, 88, 12, 0.08);
+.alert-row-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 190px;
 }
 
-.warning-pulse-icon {
-    width: 38px;
-    height: 38px;
+.pulse-badge {
+    width: 36px;
+    height: 36px;
     border-radius: 11px;
-    background: #ea580c;
-    color: #ffffff;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    color: #fff;
     flex-shrink: 0;
-    animation: svcPulse 2s infinite;
 }
 
-@keyframes svcPulse {
-    0% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.45); }
-    70% { box-shadow: 0 0 0 10px rgba(234, 88, 12, 0); }
-    100% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0); }
+.pulse-amber {
+    background: #f59e0b;
+    animation: pulseAmber 2s infinite;
 }
 
-.warning-title {
-    font-weight: 700;
-    font-size: 0.92rem;
-    color: #9a3412;
+.pulse-red {
+    background: #dc2626;
 }
 
-.warning-sub {
-    font-size: 0.8rem;
-    color: #c2410c;
+@keyframes pulseAmber {
+    0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.5); }
+    70% { box-shadow: 0 0 0 9px rgba(245, 158, 11, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
 }
+
+.alert-row-title { font-weight: 800; font-size: 0.88rem; }
+.text-amber-dark { color: #92400e; }
+.text-red-dark { color: #991b1b; }
+.alert-row-sub { font-size: 0.76rem; color: #64748b; }
 
 .urgent-chip {
     display: inline-flex;
@@ -471,124 +499,37 @@
     padding: 6px 12px;
     border-radius: 999px;
     font-size: 0.78rem;
-    font-weight: 600;
+    font-weight: 700;
     text-decoration: none;
     transition: transform 0.15s ease;
 }
 
-.urgent-chip:hover {
-    transform: translateY(-1px);
-}
-
-.chip-danger {
-    background: #dc2626;
-    color: #ffffff;
-}
-
-.chip-today {
-    background: #ea580c;
-    color: #ffffff;
-}
-
-.chip-warning {
-    background: #fef3c7;
-    color: #92400e;
-    border: 1px solid #fcd34d;
-}
-
-.chip-name {
-    max-width: 140px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
+.urgent-chip:hover { transform: translateY(-2px); }
+.chip-today { background: #ea580c; color: #fff; }
+.chip-warning { background: #fef3c7; color: #92400e; border: 1.5px solid #f59e0b; }
+.chip-danger { background: #dc2626; color: #fff; }
+.chip-more-amber { background: #fffbeb; color: #92400e; border: 1px dashed #d97706; }
+.chip-more-red { background: #fef2f2; color: #b91c1c; border: 1px dashed #dc2626; }
+.chip-name { max-width: 145px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip-divider { opacity: 0.6; }
 
 /* FILTER BAR */
-.filter-card {
-    border-radius: 16px;
-    background: #ffffff;
-}
+.filter-card { border-radius: 16px; background: #ffffff; }
+.filter-label { font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #64748b; margin-bottom: 4px; }
+.filter-input { border-radius: 10px; border: 1.5px solid #e2e8f0; background: #f8fafc; font-size: 0.88rem; padding: 8px 12px; }
+.filter-input:focus { background: #ffffff; border-color: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12); }
+.search-input-wrap { position: relative; }
+.search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 0.88rem; pointer-events: none; }
+.btn-filter { background: #0f172a; color: #ffffff; border: none; border-radius: 10px; padding: 8px 16px; font-size: 0.88rem; font-weight: 600; }
+.btn-filter:hover { background: #1e293b; color: #ffffff; }
+.btn-reset { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; font-weight: 600; }
 
-.filter-label {
-    font-size: 0.76rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-    color: #64748b;
-    margin-bottom: 4px;
-}
-
-.filter-input {
-    border-radius: 10px;
-    border: 1.5px solid #e2e8f0;
-    background: #f8fafc;
-    font-size: 0.88rem;
-    padding: 8px 12px;
-}
-
-.filter-input:focus {
-    background: #ffffff;
-    border-color: #10b981;
-    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
-}
-
-.search-input-wrap {
-    position: relative;
-}
-
-.search-icon {
-    position: absolute;
-    left: 14px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: #94a3b8;
-    font-size: 0.88rem;
-    pointer-events: none;
-}
-
-.btn-filter {
-    background: #0f172a;
-    color: #ffffff;
-    border: none;
-    border-radius: 10px;
-    padding: 8px 16px;
-    font-size: 0.88rem;
-    font-weight: 600;
-    transition: all 0.2s ease;
-}
-
-.btn-filter:hover {
-    background: #1e293b;
-    color: #ffffff;
-}
-
-.btn-reset {
-    background: #f1f5f9;
-    color: #475569;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    padding: 8px 12px;
-    font-weight: 600;
-}
-
-.btn-reset:hover {
-    background: #e2e8f0;
-    color: #0f172a;
-}
-
-/* TABLE CARD */
-.table-card {
-    border-radius: 18px;
-    overflow: hidden;
-    background: #ffffff;
-}
-
+/* TABLE */
+.table-card { border-radius: 18px; overflow: hidden; background: #ffffff; }
 .svc-table thead th {
     background: #f8fafc;
     color: #475569;
-    font-size: 0.76rem;
+    font-size: 0.74rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -596,93 +537,74 @@
     border-bottom: 1.5px solid #e2e8f0;
     white-space: nowrap;
 }
-
-.svc-table tbody td {
-    padding: 14px 16px;
-    border-bottom: 1px solid #f1f5f9;
-    vertical-align: middle;
-}
-
-.svc-row {
-    transition: background 0.15s ease;
-    border-left: 4px solid transparent;
-}
-
-.svc-row:hover {
-    background: #f8fafc;
-}
-
-.row-danger {
-    border-left-color: #dc2626;
-    background: #fffafa;
-}
-
-.row-danger:hover {
-    background: #fef2f2;
-}
-
-.row-today {
-    border-left-color: #ea580c;
-    background: #fffaf5;
-}
-
-.row-today:hover {
-    background: #fff7ed;
-}
-
-.row-warning {
-    border-left-color: #f59e0b;
-    background: #fffdf5;
-}
-
-.row-warning:hover {
-    background: #fefce8;
-}
+.svc-table tbody td { padding: 14px 16px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+.svc-row { transition: background 0.15s ease; border-left: 4px solid transparent; }
+.svc-row:hover { background: #f8fafc; }
+.row-danger { border-left-color: #dc2626; background: #fffafa; }
+.row-danger:hover { background: #fef2f2; }
+.row-today { border-left-color: #ea580c; background: #fffaf5; }
+.row-today:hover { background: #fff7ed; }
+.row-warning { border-left-color: #f59e0b; background: #fffdf5; }
+.row-warning:hover { background: #fefce8; }
+.row-done { border-left-color: #10b981; background: #f7fefb; }
 
 .cust-avatar {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    background: #eff6ff;
-    color: #2563eb;
-    font-weight: 800;
-    font-size: 0.9rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
+    width: 38px; height: 38px; border-radius: 11px;
+    background: #eff6ff; color: #2563eb; font-weight: 800; font-size: 0.92rem;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
-
 .av-danger { background: #fee2e2; color: #b91c1c; }
 .av-warning { background: #fef3c7; color: #b45309; }
 .av-done { background: #d1fae5; color: #047857; }
+.cust-name-link { font-weight: 700; font-size: 0.92rem; color: #0f172a; text-decoration: none; }
+.cust-name-link:hover { color: #059669; text-decoration: underline; }
+.cust-sub { font-size: 0.75rem; color: #64748b; margin-top: 1px; }
+.place-text { font-size: 0.87rem; color: #334155; font-weight: 500; }
+.date-text { font-size: 0.87rem; color: #334155; white-space: nowrap; }
+.next-meta { font-size: 0.72rem; color: #64748b; font-weight: 600; margin-top: 1px; }
 
-.cust-name-link {
-    font-weight: 700;
-    font-size: 0.92rem;
-    color: #0f172a;
+/* MINI 10-DOT 5-YEAR TRACKER */
+.mini-progress-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     text-decoration: none;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    transition: all 0.15s ease;
 }
 
-.cust-name-link:hover {
-    color: #059669;
-    text-decoration: underline;
+.mini-progress-link:hover {
+    background: #eff6ff;
+    border-color: #93c5fd;
 }
 
-.cust-sub {
-    font-size: 0.76rem;
-    color: #64748b;
-    margin-top: 1px;
+.mini-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
 }
 
-.place-text {
-    font-size: 0.87rem;
-    color: #334155;
-    font-weight: 500;
+.mini-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
 }
 
-.date-text {
-    font-size: 0.87rem;
+.dot-done { background: #10b981; }
+.dot-danger { background: #dc2626; }
+.dot-today { background: #ea580c; }
+.dot-warning { background: #f59e0b; }
+.dot-upcoming { background: #38bdf8; }
+.dot-scheduled { background: #cbd5e1; }
+.dot-muted { background: #cbd5e1; }
+
+.mini-count {
+    font-size: 0.74rem;
+    font-weight: 800;
     color: #334155;
     white-space: nowrap;
 }
@@ -698,133 +620,34 @@
     font-weight: 700;
     white-space: nowrap;
 }
-
-.svc-pill-danger {
-    background: #fee2e2;
-    color: #b91c1c;
-    border: 1px solid #fecaca;
-}
-
-.svc-pill-today {
-    background: #ea580c;
-    color: #ffffff;
-    box-shadow: 0 2px 8px rgba(234, 88, 12, 0.35);
-}
-
-.svc-pill-warning {
-    background: #fef3c7;
-    color: #92400e;
-    border: 1px solid #fcd34d;
-}
-
-.svc-pill-upcoming {
-    background: #e0f2fe;
-    color: #0369a1;
-    border: 1px solid #bae6fd;
-}
-
-.svc-pill-scheduled {
-    background: #f1f5f9;
-    color: #475569;
-    border: 1px solid #e2e8f0;
-}
-
-.svc-pill-info {
-    background: #dbeafe;
-    color: #1d4ed8;
-    border: 1px solid #bfdbfe;
-}
-
-.svc-pill-muted {
-    background: #f1f5f9;
-    color: #64748b;
-}
-
-.svc-pill-done {
-    background: #dcfce7;
-    color: #15803d;
-}
-
-/* STATUS BADGES */
-.status-badge {
-    display: inline-block;
-    padding: 4px 10px;
-    border-radius: 8px;
-    font-size: 0.74rem;
-    font-weight: 700;
-}
-
-.badge-completed {
-    background: #ecfdf5;
-    color: #047857;
-    border: 1px solid #a7f3d0;
-}
-
-.badge-pending {
-    background: #fffbeb;
-    color: #b45309;
-    border: 1px solid #fde68a;
-}
+.svc-pill-danger { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+.svc-pill-today { background: #ea580c; color: #ffffff; box-shadow: 0 2px 8px rgba(234, 88, 12, 0.35); }
+.svc-pill-warning { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+.svc-pill-upcoming { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+.svc-pill-scheduled { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
+.svc-pill-done { background: #dcfce7; color: #047857; border: 1px solid #86efac; }
+.svc-pill-muted { background: #f1f5f9; color: #64748b; }
 
 /* UNIFORM ACTION BUTTONS */
-.svc-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-
+.svc-actions { display: inline-flex; align-items: center; gap: 6px; }
 .svc-act-btn {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.85rem;
-    text-decoration: none;
+    width: 34px; height: 34px; border-radius: 10px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 0.85rem; text-decoration: none; border: none;
     transition: all 0.18s ease;
-    border: none;
 }
-
-.svc-act-btn:hover {
-    transform: translateY(-2px);
-}
-
-.act-view { background: #1e293b; color: #ffffff; }
-.act-view:hover { background: #0f172a; color: #ffffff; }
-
-.act-done { background: #10b981; color: #ffffff; }
-.act-done:hover { background: #059669; color: #ffffff; }
-
-.act-undo { background: #f59e0b; color: #ffffff; }
-.act-undo:hover { background: #d97706; color: #ffffff; }
-
+.svc-act-btn:hover { transform: translateY(-2px); }
+.act-view { background: #0f172a; color: #ffffff; }
+.act-view:hover { background: #1e293b; color: #ffffff; }
 .act-edit { background: #3b82f6; color: #ffffff; }
 .act-edit:hover { background: #2563eb; color: #ffffff; }
-
 .act-delete { background: #ef4444; color: #ffffff; }
 .act-delete:hover { background: #dc2626; color: #ffffff; }
 
-/* EMPTY STATE */
 .empty-icon {
-    width: 58px;
-    height: 58px;
-    border-radius: 18px;
-    background: #f1f5f9;
-    color: #94a3b8;
-    font-size: 1.5rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
-@media (max-width: 768px) {
-    .stat-card {
-        padding: 12px 14px;
-    }
-    .stat-number {
-        font-size: 1.2rem;
-    }
+    width: 58px; height: 58px; border-radius: 18px;
+    background: #f1f5f9; color: #94a3b8; font-size: 1.5rem;
+    display: inline-flex; align-items: center; justify-content: center;
 }
 </style>
 

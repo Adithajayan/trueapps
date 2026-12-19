@@ -1,9 +1,226 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import JsonResponse
 from django.db.models import Case, When, IntegerField
-from datetime import timedelta
+from django.views.decorators.http import require_POST
+from datetime import timedelta, date as dt_date
+import json
+import re
+import calendar
 from customer.models import Customer
 from .models import Job
+
+
+DUE_SOON_DAYS = 15
+TOTAL_PLAN_SERVICES = 10
+_SCHEDULE_TAG_RE = re.compile(r"\n?\[\[TRUEAPPS_S5:(\{.*?\})\]\]\s*$", re.DOTALL)
+
+
+def _add_months(d, months):
+    total_months = d.year * 12 + (d.month - 1) + months
+    year = total_months // 12
+    month = (total_months % 12) + 1
+    last_day = calendar.monthrange(year, month)[1]
+    return dt_date(year, month, min(d.day, last_day))
+
+
+def _interval_label(service_num):
+    months = service_num * 6
+    if months < 12:
+        return f"{months} Months"
+    years = months / 12
+    if years.is_integer():
+        y = int(years)
+        return "1 Year" if y == 1 else f"{y} Years"
+    return f"{years:.1f} Years"
+
+
+def _extract_service_data(raw_text):
+    text = raw_text or ""
+    match = _SCHEDULE_TAG_RE.search(text)
+    if not match:
+        return text.strip(), {"done": {}}
+    clean_text = text[:match.start()].strip()
+    try:
+        parsed = json.loads(match.group(1))
+        done_raw = parsed.get("done") if isinstance(parsed, dict) else {}
+        if not isinstance(done_raw, dict):
+            done_raw = {}
+        clean_done = {str(k): str(v) for k, v in done_raw.items() if str(k).isdigit()}
+        return clean_text, {"done": clean_done}
+    except (ValueError, TypeError):
+        return clean_text, {"done": {}}
+
+
+def _pack_service_data(clean_details, state):
+    details = (clean_details or "").strip()
+    done = (state or {}).get("done") or {}
+    if not done:
+        return details
+    payload = json.dumps({"done": done}, separators=(",", ":"))
+    if details:
+        return f"{details}\n[[TRUEAPPS_S5:{payload}]]"
+    return f"[[TRUEAPPS_S5:{payload}]]"
+
+
+def _date_alert_info(target_date, today):
+    if not target_date:
+        return {
+            "label": "No next date",
+            "level": "muted",
+            "icon": "fa-calendar-minus",
+            "days": None,
+            "category": "none",
+        }
+    diff = (target_date - today).days
+    if diff < 0:
+        overdue_days = abs(diff)
+        day_word = "day" if overdue_days == 1 else "days"
+        return {
+            "label": f"{overdue_days} {day_word} overdue",
+            "level": "danger",
+            "icon": "fa-triangle-exclamation",
+            "days": diff,
+            "category": "overdue",
+        }
+    if diff == 0:
+        return {
+            "label": "Service today!",
+            "level": "today",
+            "icon": "fa-bell",
+            "days": 0,
+            "category": "due_soon",
+        }
+    if diff == 1:
+        return {
+            "label": "1 day to go",
+            "level": "warning",
+            "icon": "fa-clock",
+            "days": 1,
+            "category": "due_soon",
+        }
+    if diff <= DUE_SOON_DAYS:
+        return {
+            "label": f"{diff} days to go",
+            "level": "warning",
+            "icon": "fa-clock",
+            "days": diff,
+            "category": "due_soon",
+        }
+    if diff <= 45:
+        return {
+            "label": f"{diff} days to go",
+            "level": "upcoming",
+            "icon": "fa-calendar-check",
+            "days": diff,
+            "category": "upcoming",
+        }
+    return {
+        "label": f"{diff} days to go",
+        "level": "scheduled",
+        "icon": "fa-calendar",
+        "days": diff,
+        "category": "scheduled",
+    }
+
+
+def _build_service_schedule(job, today):
+    clean_details, state = _extract_service_data(job.maintenance_details)
+    done_map = state.get("done", {})
+
+    base_date = job.date
+    items = []
+    next_item = None
+
+    for num in range(1, TOTAL_PLAN_SERVICES + 1):
+        due_date = _add_months(base_date, num * 6) if base_date else None
+        key = str(num)
+        is_done = key in done_map
+        completed_on_iso = done_map.get(key, "") if is_done else ""
+        completed_on_display = ""
+        if completed_on_iso:
+            try:
+                completed_on_display = dt_date.fromisoformat(completed_on_iso).strftime("%d %b %Y")
+            except ValueError:
+                completed_on_display = completed_on_iso
+
+        if is_done:
+            item_state = "done"
+            state_label = "Completed"
+            state_icon = "fa-circle-check"
+            diff = None
+        else:
+            info = _date_alert_info(due_date, today)
+            item_state = info["level"]
+            state_label = info["label"]
+            state_icon = info["icon"]
+            diff = info["days"]
+
+        item = {
+            "num": num,
+            "interval": _interval_label(num),
+            "due_date": due_date,
+            "due_date_iso": due_date.isoformat() if due_date else "",
+            "due_date_display": due_date.strftime("%d %b %Y") if due_date else "Not set",
+            "is_done": is_done,
+            "completed_on_iso": completed_on_iso,
+            "completed_on_display": completed_on_display,
+            "state": item_state,
+            "state_label": state_label,
+            "state_icon": state_icon,
+            "days": diff,
+            "is_next": False,
+        }
+        if not is_done and next_item is None:
+            item["is_next"] = True
+            next_item = item
+        items.append(item)
+
+    completed_count = sum(1 for i in items if i["is_done"])
+    all_done = completed_count == TOTAL_PLAN_SERVICES
+
+    return {
+        "items": items,
+        "completed_count": completed_count,
+        "total_count": TOTAL_PLAN_SERVICES,
+        "progress_percent": int(round((completed_count / TOTAL_PLAN_SERVICES) * 100)),
+        "next_item": next_item,
+        "all_done": all_done,
+        "clean_details": clean_details,
+        "state": state,
+    }
+
+
+def _get_service_alert(job, today, schedule=None):
+    if schedule is not None:
+        if schedule["all_done"]:
+            return {
+                "label": "5-Yr Complete",
+                "level": "done",
+                "icon": "fa-trophy",
+                "days": None,
+                "category": "completed",
+            }
+        if job.status == "COMPLETED" and schedule["completed_count"] == 0:
+            return {
+                "label": "Completed",
+                "level": "done",
+                "icon": "fa-circle-check",
+                "days": None,
+                "category": "completed",
+            }
+        if schedule["completed_count"] > 0 and schedule["next_item"]:
+            return _date_alert_info(schedule["next_item"]["due_date"], today)
+
+    if job.status == "COMPLETED":
+        return {
+            "label": "Completed",
+            "level": "done",
+            "icon": "fa-circle-check",
+            "days": None,
+            "category": "completed",
+        }
+
+    return _date_alert_info(job.next_maintenance_date, today)
 
 
 # ---------------- CUSTOMER AUTOCOMPLETE ----------------
@@ -35,98 +252,6 @@ def customer_search(request):
         for c in customers
     ]
     return JsonResponse(data, safe=False)
-
-
-def _get_service_alert(job, today):
-    if job.status == "COMPLETED":
-        if job.next_maintenance_date:
-            diff = (job.next_maintenance_date - today).days
-            if diff == 0:
-                return {
-                    "label": "Next due today",
-                    "level": "info",
-                    "icon": "fa-bell",
-                    "days": 0,
-                    "category": "completed_followup",
-                }
-            if diff == 1:
-                return {
-                    "label": "Next in 1 day",
-                    "level": "info",
-                    "icon": "fa-calendar-check",
-                    "days": 1,
-                    "category": "completed_followup",
-                }
-            if 2 <= diff <= 14:
-                return {
-                    "label": f"Next in {diff} days",
-                    "level": "info",
-                    "icon": "fa-calendar-check",
-                    "days": diff,
-                    "category": "completed_followup",
-                }
-        return None
-
-    if not job.next_maintenance_date:
-        return {
-            "label": "No next date",
-            "level": "muted",
-            "icon": "fa-calendar-minus",
-            "days": None,
-            "category": "none",
-        }
-
-    diff = (job.next_maintenance_date - today).days
-
-    if diff < 0:
-        overdue_days = abs(diff)
-        day_word = "day" if overdue_days == 1 else "days"
-        return {
-            "label": f"{overdue_days} {day_word} overdue",
-            "level": "danger",
-            "icon": "fa-triangle-exclamation",
-            "days": diff,
-            "category": "overdue",
-        }
-    if diff == 0:
-        return {
-            "label": "Service today!",
-            "level": "today",
-            "icon": "fa-bell",
-            "days": 0,
-            "category": "due_soon",
-        }
-    if diff == 1:
-        return {
-            "label": "1 day to go",
-            "level": "warning",
-            "icon": "fa-clock",
-            "days": 1,
-            "category": "due_soon",
-        }
-    if diff <= 7:
-        return {
-            "label": f"{diff} days to go",
-            "level": "warning",
-            "icon": "fa-clock",
-            "days": diff,
-            "category": "due_soon",
-        }
-    if diff <= 30:
-        return {
-            "label": f"{diff} days to go",
-            "level": "upcoming",
-            "icon": "fa-calendar-check",
-            "days": diff,
-            "category": "upcoming",
-        }
-    return {
-        "label": f"{diff} days to go",
-        "level": "scheduled",
-        "icon": "fa-calendar",
-        "days": diff,
-        "category": "scheduled",
-    }
 
 
 # ---------------- ENQUIRY ADD ----------------
@@ -165,14 +290,20 @@ def add_maintenance(request):
 def add_service(request):
 
     if request.method == "POST":
-        next_date = (request.POST.get("next_date") or "").strip() or None
+        comp_date_str = (request.POST.get("date") or "").strip()
+        next_date_str = (request.POST.get("next_date") or "").strip()
+        if not next_date_str and comp_date_str:
+            try:
+                next_date_str = _add_months(dt_date.fromisoformat(comp_date_str), 6).isoformat()
+            except ValueError:
+                next_date_str = ""
         details = (request.POST.get("details") or "").strip()
         Job.objects.create(
             job_type="SERVICE",
             name=(request.POST.get("name") or "").strip(),
             place=(request.POST.get("place") or "").strip(),
-            date=request.POST.get("date"),
-            next_maintenance_date=next_date,
+            date=comp_date_str,
+            next_maintenance_date=next_date_str or None,
             maintenance_details=details,
         )
         return redirect("service_list")
@@ -386,7 +517,7 @@ def service_list(request):
     alert_filter = (request.GET.get("alert") or "").strip()
 
     today = date.today()
-    soon_limit = today + timedelta(days=7)
+    soon_limit = today + timedelta(days=DUE_SOON_DAYS)
 
     all_services = Job.objects.filter(job_type="SERVICE")
 
@@ -404,15 +535,28 @@ def service_list(request):
         next_maintenance_date__lte=soon_limit,
     ).count()
 
-    # TOP URGENT ALERTS (overdue or due within 7 days)
-    urgent_qs = all_services.filter(
+    # SEPARATE DUE-SOON (0..15 DAYS) & OVERDUE CHIPS so upcoming alerts are NEVER hidden!
+    due_soon_qs = all_services.filter(
         status="PENDING",
+        next_maintenance_date__gte=today,
         next_maintenance_date__lte=soon_limit,
-    ).order_by("next_maintenance_date", "name")[:6]
-    urgent_services = []
-    for svc in urgent_qs:
-        svc.alert = _get_service_alert(svc, today)
-        urgent_services.append(svc)
+    ).order_by("next_maintenance_date", "name")[:8]
+    due_soon_services = []
+    for svc in due_soon_qs:
+        svc.alert = _date_alert_info(svc.next_maintenance_date, today)
+        due_soon_services.append(svc)
+
+    overdue_qs = all_services.filter(
+        status="PENDING",
+        next_maintenance_date__lt=today,
+    ).order_by("next_maintenance_date", "name")[:8]
+    overdue_services = []
+    for svc in overdue_qs:
+        svc.alert = _date_alert_info(svc.next_maintenance_date, today)
+        overdue_services.append(svc)
+
+    overdue_extra = max(0, overdue_count - len(overdue_services))
+    due_soon_extra = max(0, due_soon_count - len(due_soon_services))
 
     # FILTERED QUERYSET
     services = all_services
@@ -450,7 +594,10 @@ def service_list(request):
 
     service_items = []
     for svc in services:
-        svc.alert = _get_service_alert(svc, today)
+        schedule = _build_service_schedule(svc, today)
+        svc.schedule = schedule
+        svc.clean_details = schedule["clean_details"]
+        svc.alert = _get_service_alert(svc, today, schedule=schedule)
         service_items.append(svc)
 
     previous_pending = all_services.filter(
@@ -460,7 +607,11 @@ def service_list(request):
 
     context = {
         "services": service_items,
-        "urgent_services": urgent_services,
+        "due_soon_services": due_soon_services,
+        "overdue_services": overdue_services,
+        "due_soon_extra": due_soon_extra,
+        "overdue_extra": overdue_extra,
+        "due_soon_days": DUE_SOON_DAYS,
         "previous_pending": previous_pending,
         "search": search,
         "month": month,
@@ -486,13 +637,22 @@ def view_service(request, id):
 
     job = get_object_or_404(Job, id=id)
     today = date.today()
-    job.alert = _get_service_alert(job, today)
+    schedule = _build_service_schedule(job, today)
+    job.clean_details = schedule["clean_details"]
+    job.alert = _get_service_alert(job, today, schedule=schedule)
 
     history = Job.objects.filter(
         job_type="SERVICE",
         name=job.name,
         place=job.place
     ).exclude(id=job.id).order_by("-date")
+    history_items = []
+    for h in history:
+        h_sched = _build_service_schedule(h, today)
+        h.clean_details = h_sched["clean_details"]
+        h.completed_count = h_sched["completed_count"]
+        h.total_count = h_sched["total_count"]
+        history_items.append(h)
 
     return render(
         request,
@@ -501,7 +661,10 @@ def view_service(request, id):
             "service": job,
             "job": job,
             "alert": job.alert,
-            "history": history,
+            "schedule": schedule,
+            "clean_details": schedule["clean_details"],
+            "due_soon_days": DUE_SOON_DAYS,
+            "history": history_items,
         }
     )
 
@@ -509,22 +672,115 @@ def view_service(request, id):
 def edit_service(request, id):
 
     job = get_object_or_404(Job, id=id)
+    today = date.today()
 
     if request.method == "POST":
+        _, existing_state = _extract_service_data(job.maintenance_details)
+        clean_details = (request.POST.get("details") or "").strip()
+
         job.name = (request.POST.get("name") or "").strip()
         job.place = (request.POST.get("place") or "").strip()
-        job.date = request.POST.get("date")
-        job.next_maintenance_date = (request.POST.get("next_date") or "").strip() or None
-        job.maintenance_details = (request.POST.get("details") or "").strip()
-        job.save()
+        new_date_str = (request.POST.get("date") or "").strip()
+        job.date = dt_date.fromisoformat(new_date_str)
+        job.maintenance_details = _pack_service_data(clean_details, existing_state)
 
+        # Recompute schedule with updated completion date while preserving done marks
+        schedule = _build_service_schedule(job, today)
+        manual_next_str = (request.POST.get("next_date") or "").strip()
+
+        if schedule["all_done"]:
+            job.status = "COMPLETED"
+            job.next_maintenance_date = None
+        elif schedule["completed_count"] > 0 and schedule["next_item"]:
+            job.status = "PENDING"
+            job.next_maintenance_date = schedule["next_item"]["due_date"]
+        else:
+            job.next_maintenance_date = manual_next_str or (
+                schedule["next_item"]["due_date"] if schedule["next_item"] else None
+            )
+
+        job.save()
         return redirect("service_list")
+
+    schedule = _build_service_schedule(job, today)
+    job.clean_details = schedule["clean_details"]
+    job.alert = _get_service_alert(job, today, schedule=schedule)
 
     return render(
         request,
         "job_management/edit_service.html",
-        {"job": job}
+        {
+            "job": job,
+            "service": job,
+            "alert": job.alert,
+            "schedule": schedule,
+            "clean_details": schedule["clean_details"],
+            "due_soon_days": DUE_SOON_DAYS,
+        }
     )
+
+
+@require_POST
+def toggle_service_schedule(request, id, num):
+    job = get_object_or_404(Job, id=id, job_type="SERVICE")
+    if num < 1 or num > TOTAL_PLAN_SERVICES:
+        return JsonResponse({"ok": False, "error": "Invalid service number"}, status=400)
+
+    today = date.today()
+    clean_details, state = _extract_service_data(job.maintenance_details)
+    done_map = state.setdefault("done", {})
+    key = str(num)
+
+    if key in done_map:
+        done_map.pop(key, None)
+        toggled_done = False
+    else:
+        done_map[key] = today.isoformat()
+        toggled_done = True
+
+    job.maintenance_details = _pack_service_data(clean_details, state)
+    schedule = _build_service_schedule(job, today)
+
+    if schedule["all_done"]:
+        job.status = "COMPLETED"
+        job.next_maintenance_date = None
+    else:
+        job.status = "PENDING"
+        job.next_maintenance_date = schedule["next_item"]["due_date"] if schedule["next_item"] else None
+
+    job.save()
+
+    alert = _get_service_alert(job, today, schedule=schedule)
+    serialized_items = [
+        {
+            "num": i["num"],
+            "interval": i["interval"],
+            "due_date_iso": i["due_date_iso"],
+            "due_date_display": i["due_date_display"],
+            "is_done": i["is_done"],
+            "completed_on_display": i["completed_on_display"],
+            "state": i["state"],
+            "state_label": i["state_label"],
+            "state_icon": i["state_icon"],
+            "is_next": i["is_next"],
+        }
+        for i in schedule["items"]
+    ]
+
+    return JsonResponse({
+        "ok": True,
+        "toggled_num": num,
+        "toggled_done": toggled_done,
+        "completed_count": schedule["completed_count"],
+        "total_count": schedule["total_count"],
+        "progress_percent": schedule["progress_percent"],
+        "all_done": schedule["all_done"],
+        "status": job.status,
+        "next_service_iso": job.next_maintenance_date.isoformat() if job.next_maintenance_date else "",
+        "next_service_display": job.next_maintenance_date.strftime("%d %b %Y") if job.next_maintenance_date else "Completed",
+        "alert": alert,
+        "items": serialized_items,
+    })
 
 
 # ================= DELETE SERVICE =================

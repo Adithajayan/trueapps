@@ -125,6 +125,20 @@
                                 ></textarea>
                             </div>
 
+                            <!-- Live 5-Year Schedule Preview -->
+                            <div class="col-12 d-none" id="schedulePreviewWrap">
+                                <div class="preview-box">
+                                    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-1">
+                                        <span class="preview-title">
+                                            <i class="fa fa-solar-panel text-primary me-1"></i>
+                                            5-Year Free Panel Washing Preview (10 Dates)
+                                        </span>
+                                        <span class="small text-muted">Auto-generated every 6 months</span>
+                                    </div>
+                                    <div class="preview-grid" id="schedulePreviewGrid"></div>
+                                </div>
+                            </div>
+
                         </div>
 
                         <div class="d-flex flex-column flex-sm-row gap-2 mt-4">
@@ -368,6 +382,54 @@
         height: 42px;
     }
 }
+
+.preview-box {
+    background: #f0f9ff;
+    border: 1.5px dashed #7dd3fc;
+    border-radius: 14px;
+    padding: 14px 16px;
+}
+
+.preview-title {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #0c4a6e;
+}
+
+.preview-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+}
+
+@media (max-width: 992px) {
+    .preview-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 576px) {
+    .preview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.preview-chip {
+    background: #ffffff;
+    border: 1px solid #bae6fd;
+    border-radius: 10px;
+    padding: 7px 10px;
+    text-align: center;
+}
+
+.preview-chip .pc-num {
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #0284c7;
+}
+
+.preview-chip .pc-date {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #0f172a;
+}
 </style>
 
 <script>
@@ -535,24 +597,52 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     // -------- Auto-calculate Next Service Date (+6 months) --------
-    function addSixMonths(isoDateStr) {
+    function addMonths(isoDateStr, monthsToAdd) {
         if (!isoDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoDateStr)) return "";
         const [yearStr, monthStr, dayStr] = isoDateStr.split("-");
         const year = parseInt(yearStr, 10);
         const month = parseInt(monthStr, 10); // 1-12
         const day = parseInt(dayStr, 10);
 
-        const targetTotalMonths = year * 12 + (month - 1) + 6;
+        const targetTotalMonths = year * 12 + (month - 1) + monthsToAdd;
         const targetYear = Math.floor(targetTotalMonths / 12);
         const targetMonth = (targetTotalMonths % 12) + 1; // 1-12
 
-        // Clamp day to last valid day of target month (e.g., Aug 31 -> Feb 28/29)
         const lastDayOfTargetMonth = new Date(targetYear, targetMonth, 0).getDate();
         const targetDay = Math.min(day, lastDayOfTargetMonth);
 
         const mm = String(targetMonth).padStart(2, "0");
         const dd = String(targetDay).padStart(2, "0");
         return `${targetYear}-${mm}-${dd}`;
+    }
+
+    function addSixMonths(isoDateStr) {
+        return addMonths(isoDateStr, 6);
+    }
+
+    function formatShortDate(isoStr) {
+        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        const [y, m, d] = isoStr.split("-").map((v) => parseInt(v, 10));
+        return `${String(d).padStart(2, "0")} ${months[m - 1]} ${y}`;
+    }
+
+    function renderSchedulePreview(baseIso) {
+        const wrap = document.getElementById("schedulePreviewWrap");
+        const grid = document.getElementById("schedulePreviewGrid");
+        if (!wrap || !grid) return;
+        if (!baseIso || !/^\d{4}-\d{2}-\d{2}$/.test(baseIso)) {
+            wrap.classList.add("d-none");
+            return;
+        }
+        let html = "";
+        for (let i = 1; i <= 10; i++) {
+            const iso = addMonths(baseIso, i * 6);
+            const years = (i * 6) / 12;
+            const interval = i === 1 ? "6M" : (Number.isInteger(years) ? `${years}Y` : `${years.toFixed(1)}Y`);
+            html += `<div class="preview-chip"><span class="pc-num">#${i} &middot; ${interval}</span><span class="pc-date">${formatShortDate(iso)}</span></div>`;
+        }
+        grid.innerHTML = html;
+        wrap.classList.remove("d-none");
     }
 
     function updateNextServiceDate() {
@@ -562,8 +652,10 @@ document.addEventListener("DOMContentLoaded", function () {
             autoDateBadge.classList.remove("d-none");
             nextServiceDateInput.classList.add("place-filled");
             setTimeout(() => nextServiceDateInput.classList.remove("place-filled"), 1000);
+            renderSchedulePreview(completionDateInput.value);
         } else {
             autoDateBadge.classList.add("d-none");
+            renderSchedulePreview("");
         }
     }
 
